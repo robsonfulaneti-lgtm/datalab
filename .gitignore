@@ -1,0 +1,9 @@
+# desenvolvimento
+.claude/
+node_modules/
+*.zip
+
+# dados e credenciais (nunca versionar)
+.env
+*.log
+datalab-*.json

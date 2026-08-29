@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>DataLab OS · Treino de Analista de Dados Sênior</title>
+<meta name="description" content="Sistema de treino para Analista de Dados Sênior: Salesforce, Power BI, Tableau, SQL, Python, AWS, Git, fundamentos de dados e integração com IA.">
+<meta name="theme-color" content="#04060f">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="DataLab">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<!-- camadas de fundo -->
+<div class="aurora"></div>
+<div class="grid-floor"></div>
+<canvas id="bgfx"></canvas>
+<div class="noise"></div>
+
+<!-- boot -->
+<div id="boot">
+  <div class="boot-mark">◧</div>
+  <div class="boot-log mono" id="bootLog"></div>
+  <div class="boot-bar"><i id="bootBar"></i></div>
+</div>
+
+<header class="topbar">
+  <button class="ico" id="btnBack" hidden aria-label="Voltar">←</button>
+  <div class="brand">
+    <div class="brand-dot">◧</div>
+    <div class="grow">
+      <div class="brand-txt" id="topTitle">DataLab OS</div>
+      <div class="brand-sub" id="topSub">sistema de treino</div>
+    </div>
+  </div>
+  <button class="ico" id="btnCmd" aria-label="Busca rápida">⌘</button>
+  <button class="ico" id="btnInstall" hidden aria-label="Instalar app">⤓</button>
+</header>
+
+<main id="view" class="view" tabindex="-1"></main>
+
+<nav class="tabbar" id="tabbar">
+  <button class="tab" data-route="#/home"><span class="ti">◈</span><span>HOME</span></button>
+  <button class="tab" data-route="#/trilhas"><span class="ti">▤</span><span>TRILHAS</span></button>
+  <button class="tab" data-route="#/formacao"><span class="ti">🛠</span><span>FORMAÇÃO</span></button>
+  <button class="tab" data-route="#/erros"><span class="ti">⚑</span><span>ERROS</span></button>
+  <button class="tab" data-route="#/perfil"><span class="ti">◉</span><span>PERFIL</span></button>
+</nav>
+
+<!-- command palette -->
+<div class="cmdk" id="cmdk">
+  <div class="cmdk-box">
+    <input id="cmdkInput" placeholder="Buscar trilha, caso ou comando…" autocomplete="off" spellcheck="false">
+    <div class="cmdk-list" id="cmdkList"></div>
+  </div>
+</div>
+
+<!-- modal de conquista -->
+<div class="modal" id="modal"><div class="modal-box" id="modalBox"></div></div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<canvas id="fxfx"></canvas>
+
+<script src="js/content/index.js"></script>
+<script src="js/content/salesforce.js"></script>
+<script src="js/content/powerbi.js"></script>
+<script src="js/content/tableau.js"></script>
+<script src="js/content/sql.js"></script>
+<script src="js/content/python.js"></script>
+<script src="js/content/aws.js"></script>
+<script src="js/content/git.js"></script>
+<script src="js/content/fundamentos.js"></script>
+<script src="js/content/ia.js"></script>
+<script src="js/content/licoes.js"></script>
+<script src="js/content/checkpoints.js"></script>
+<script src="js/content/laboratorios.js"></script>
+<script src="js/content/guias.js"></script>
+<script src="js/content/engenharia.js"></script>
+<script src="js/content/engenharia2.js"></script>
+<script src="js/content/guias-engenharia.js"></script>
+<script src="js/content/leitura.js"></script>
+<script src="js/content/carreira.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/store.js"></script>
+<script src="js/engine.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
