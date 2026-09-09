@@ -3,7 +3,7 @@
 PWA de **estudo guiado** — não é banco de questões. Você lê, vê o caso real, responde e recebe
 correção que explica onde o raciocínio falhou.
 
-**10 módulos de engenharia · 24 unidades de estudo · 6 diagnósticos · 15 exercícios de ler código ·
+**14 módulos · 64 unidades de estudo · 6 diagnósticos · 15 exercícios de ler código ·
 3 níveis de carreira · 16 aulas · 8 laboratórios · 11 guias · 146 exercícios · 13 casos.**
 
 ## As camadas de aprendizado
@@ -19,7 +19,19 @@ correção que explica onde o raciocínio falhou.
 | 📑 **Guias** | Referência: sintaxe, checklists de segurança por tipo de sistema, status HTTP |
 | 🧩 **Estudos de caso** | Decisões em sequência num cenário de empresa |
 
-## Os 10 módulos da formação
+## Essenciais — as 40 perguntas
+
+Quatro módulos com os tópicos que mais caem em entrevista e no dia a dia. Cada um tem explicação
+com código, caso de uso e pergunta de raciocínio.
+
+| Módulo | Tópicos |
+|---|---|
+| **SQL** | ordem de execução · WHERE/HAVING · ROW_NUMBER/RANK/DENSE_RANK · N-ésimo maior salário · UNION · JOINs · CTE · window functions · DELETE/TRUNCATE/DROP · duplicados |
+| **Python** | lista/tupla/set/dict · lambda · `==` vs `is` · `*args`/`**kwargs` · cópia rasa vs profunda · geradores · `loc`/`iloc` · nulos no pandas · comprehension · iterável vs iterador |
+| **Excel** | PROCV/PROCX/ÍNDICE+CORRESP · tabela dinâmica · Power Query · CONT.SE(S) · SOMASE(S) · formatação condicional · referências · duplicatas · dashboard · fórmulas do dia a dia |
+| **Power BI** | medida vs coluna · DAX · star schema · Import vs DirectQuery · CALCULATE · contextos · RLS · dashboard vs relatório · performance · Power Query vs DAX |
+
+## Os 10 módulos da formação em engenharia
 
 1. **Sistemas e redes** — DNS, HTTP, status codes, cliente-servidor
 2. **Arquitetura** — front/back/banco, REST, API key vs OAuth vs JWT
