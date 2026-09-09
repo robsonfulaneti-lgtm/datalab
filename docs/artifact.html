@@ -7613,6 +7613,1894 @@ autoavaliacao:[
 ]});
 
 </script>
+<script>/* js/content/essenciais-sql.js */
+/* ═══════════════════════════════════════════════════════════
+   DataLab OS · ESSENCIAIS — SQL
+   As 10 perguntas que sempre caem, com explicação de verdade
+   e uma questão de raciocínio em cada uma.
+   ═══════════════════════════════════════════════════════════ */
+
+TRILHA.add({
+id:'essenciais', nome:'Essenciais', icone:'🎯', cor:'#ff5cf0',
+resumo:'As 40 perguntas que mais aparecem em entrevista e no dia a dia — SQL, Python, Excel e Power BI. Cada tópico tem explicação completa, exemplo real e questões.',
+modulos:[
+ {id:'ess-sql', nome:'SQL', desc:'Ordem de execução, joins, window functions, duplicados'},
+ {id:'ess-py', nome:'Python', desc:'Estruturas, lambda, cópias, geradores, pandas'},
+ {id:'ess-xl', nome:'Excel', desc:'PROCX, tabela dinâmica, Power Query, fórmulas'},
+ {id:'ess-pbi', nome:'Power BI', desc:'Medidas, DAX, modelo estrela, contextos, RLS'}
+],
+questoes:[], casos:[]
+});
+
+MODULO.add('essenciais', {
+id:'ess-sql', num:1, mod:'ess-sql', nome:'SQL essencial',
+resumo:'Os 10 pontos que separam quem escreve query de quem entende o que o banco faz com ela.',
+min:35,
+consolidado:[
+ 'A ordem de execução explica por que o alias do SELECT não funciona no WHERE.',
+ 'WHERE filtra linhas antes de agrupar; HAVING filtra grupos depois.',
+ 'ROW_NUMBER sempre desempata; RANK pula; DENSE_RANK não pula.',
+ 'UNION deduplica e custa; UNION ALL só empilha.',
+ 'DELETE é DML com WHERE; TRUNCATE esvazia; DROP remove a estrutura.'
+]});
+
+ESTUDO.add('ess-sql', {
+id:'ess-sql-1', ordem:1, titulo:'Ordem de execução de uma query',
+secoes:[
+ {p:'Você **escreve** a query em uma ordem e o banco a **executa** em outra. Entender isso resolve sozinho metade dos erros de SQL que parecem inexplicáveis.'},
+ {t:'A ordem real', codigo:
+`ESCRITA                    EXECUÇÃO
+-------                    --------
+SELECT      ...            1. FROM      -- de onde vêm as linhas
+FROM        ...            2. JOIN      -- combina as tabelas
+WHERE       ...            3. WHERE     -- filtra LINHAS
+GROUP BY    ...            4. GROUP BY  -- agrupa
+HAVING      ...            5. HAVING    -- filtra GRUPOS
+ORDER BY    ...            6. SELECT    -- calcula as colunas e aliases
+LIMIT       ...            7. DISTINCT
+                           8. ORDER BY  -- ordena o resultado
+                           9. LIMIT`,
+  nota:'O SELECT é o sexto passo, não o primeiro. É por isso que ele enxerga tudo que veio antes — e o que veio antes não enxerga ele.'},
+ {t:'A consequência prática mais comum', codigo:
+`-- ERRO: "coluna faturamento não existe"
+SELECT SUM(valor) AS faturamento
+FROM vendas
+WHERE faturamento > 1000;        -- WHERE roda ANTES do SELECT
+
+-- ERRO: agregação no WHERE
+WHERE SUM(valor) > 1000          -- WHERE roda antes do GROUP BY
+
+-- CERTO
+SELECT cliente, SUM(valor) AS faturamento
+FROM vendas
+GROUP BY cliente
+HAVING SUM(valor) > 1000         -- HAVING roda depois de agrupar
+ORDER BY faturamento DESC;       -- ORDER BY roda depois do SELECT`,
+  nota:'Repare na assimetria: o alias `faturamento` falha no WHERE e funciona no ORDER BY. Não é inconsistência do banco — é a ordem de execução.'},
+ {dica:'Quando o banco disser que uma coluna não existe e você está olhando para ela na tela, pergunte: "essa etapa roda antes ou depois do SELECT?"'}
+],
+caso:{t:'A query que não compila',
+ p:'Um colega escreveu `SELECT loja, COUNT(*) AS pedidos FROM vendas WHERE pedidos > 50 GROUP BY loja` e recebeu erro dizendo que a coluna `pedidos` não existe. Ele jura que o alias está escrito corretamente.'},
+q:{
+ pergunta:'Por que o alias não é reconhecido, e qual é a correção?',
+ ops:[
+  {t:'O WHERE é executado antes do SELECT, então o alias ainda não existe; e como o filtro é sobre uma agregação, ele precisa ir para o HAVING',
+   ok:true,
+   fb:'Exato, e você identificou os dois problemas de uma vez. O alias só nasce no passo 6 (SELECT), e o WHERE roda no passo 3. Além disso, filtrar uma contagem exige que os grupos já existam — o que só acontece depois do GROUP BY, ou seja, no HAVING.'},
+  {t:'Falta colocar o alias entre aspas para o banco reconhecê-lo',
+   fb:'Aspas resolvem nome com espaço ou caractere especial, não ordem de execução. Mesmo com aspas perfeitas, o alias continuaria inexistente naquele momento da execução.'},
+  {t:'O GROUP BY precisa vir antes do WHERE na escrita da query',
+   fb:'A ordem de **escrita** do SQL é fixa e não pode ser alterada — trocar as cláusulas de lugar gera erro de sintaxe. O que muda o resultado é escolher a cláusula certa (HAVING), não reordenar o texto.'},
+  {t:'COUNT(*) não pode receber alias',
+   fb:'Pode, sim — o alias é válido e vai aparecer no resultado. O problema não é criar o alias, é tentar usá-lo em uma etapa que acontece antes de ele existir.'}
+ ],
+ reforco:'Guarde a regra: **WHERE filtra linhas (antes de agrupar), HAVING filtra grupos (depois de agrupar)**, e o alias do SELECT só está disponível de lá para frente — ORDER BY sim, WHERE não.'
+}});
+
+ESTUDO.add('ess-sql', {
+id:'ess-sql-2', ordem:2, titulo:'WHERE ou HAVING',
+secoes:[
+ {p:'A diferença é uma só e resolve tudo: **WHERE filtra linhas individuais, HAVING filtra grupos já formados**. Isso decorre direto da ordem de execução — o WHERE roda antes do GROUP BY, o HAVING depois.'},
+ {t:'Na prática', codigo:
+`-- Faturamento por loja, considerando só vendas de 2026,
+-- e mostrando apenas lojas que passaram de 100 mil.
+
+SELECT loja, SUM(valor) AS total
+FROM vendas
+WHERE data_venda >= '2026-01-01'     -- filtra LINHAS: descarta vendas antigas
+GROUP BY loja
+HAVING SUM(valor) > 100000;          -- filtra GRUPOS: descarta lojas pequenas`,
+  nota:'As duas cláusulas convivem na mesma query e fazem coisas diferentes. Uma reduz o que entra no agrupamento; a outra reduz o que sai dele.'},
+ {t:'Por que não usar HAVING para tudo', tabela:{cab:['','WHERE','HAVING'],linhas:[
+   ['Quando roda','Antes do GROUP BY','Depois do GROUP BY'],
+   ['Filtra','Linha a linha','Grupos agregados'],
+   ['Aceita agregação','Não','Sim'],
+   ['Usa índice','Sim','Não — o grupo já foi calculado'],
+   ['Custo','Barato: reduz cedo','Caro: agrega tudo e descarta depois']
+ ]}},
+ {atencao:'Filtrar no HAVING o que caberia no WHERE funciona, mas obriga o banco a agregar linhas que vão ser descartadas. Em tabela grande, a diferença de tempo é enorme.'}
+],
+caso:{t:'A query lenta do relatório mensal',
+ p:'Uma query agrupa 40 milhões de linhas por vendedor e depois filtra `HAVING regiao = "Sul"`. Existe índice em `regiao`. Ela demora 3 minutos.'},
+q:{
+ pergunta:'Por que essa query está lenta, e o que muda ao corrigir?',
+ ops:[
+  {t:'O filtro de região é sobre linhas, não sobre grupos — no HAVING ele agrega os 40 milhões primeiro; movido para o WHERE, reduz antes e ainda usa o índice',
+   ok:true,
+   fb:'Isso. `regiao` não é agregação, então não há motivo para estar no HAVING. No WHERE, o banco elimina as outras regiões logo no início — usando o índice — e agrupa uma fração do volume.'},
+  {t:'O problema é o GROUP BY em tabela grande; a saída é criar uma tabela agregada',
+   fb:'Tabela agregada é uma boa estratégia geral, mas aqui você estaria construindo estrutura nova para contornar um erro simples de cláusula. Corrija o que está errado antes de adicionar complexidade.'},
+  {t:'HAVING e WHERE têm o mesmo desempenho; o otimizador reescreve automaticamente',
+   fb:'Alguns bancos conseguem empurrar predicados simples para antes da agregação, mas não é garantido e não vale contar com isso. Escreva na cláusula semanticamente correta e o plano acompanha.'},
+  {t:'Falta um índice composto em (vendedor, regiao)',
+   fb:'Com o filtro no HAVING, nenhum índice ajuda: a agregação já aconteceu quando o filtro é aplicado. O índice só passa a ter serventia depois que o predicado for para o WHERE.'}
+ ],
+ reforco:'Pergunta que decide: **o filtro fala de uma linha ou de um grupo?** Linha → WHERE. Agregação (SUM, COUNT, AVG) → HAVING. Na dúvida, tente o WHERE primeiro: é mais barato.'
+}});
+
+ESTUDO.add('ess-sql', {
+id:'ess-sql-3', ordem:3, titulo:'ROW_NUMBER, RANK e DENSE_RANK',
+secoes:[
+ {p:'As três numeram linhas dentro de um grupo. A diferença aparece **só quando há empate** — e é exatamente aí que a escolha errada muda o resultado.'},
+ {t:'O comportamento com empate', codigo:
+`salario   ROW_NUMBER   RANK   DENSE_RANK
+10000        1           1         1
+ 8000        2           2         2
+ 8000        3           2         2      <- empate
+ 7000        4           4         3      <- RANK pula o 3
+ 5000        5           5         4`,
+  nota:'ROW_NUMBER nunca repete e nunca pula. RANK repete e pula. DENSE_RANK repete e não pula.'},
+ {t:'Qual usar em cada pergunta', tabela:{cab:['A pergunta do negócio','A função'],linhas:[
+   ['Quero exatamente uma linha por grupo','ROW_NUMBER()'],
+   ['Qual a colocação real? (dois em 2º, ninguém em 3º)','RANK()'],
+   ['Quantos níveis distintos existem?','DENSE_RANK()'],
+   ['Top 3 salários distintos','DENSE_RANK() <= 3'],
+   ['Top 3 funcionários','ROW_NUMBER() <= 3']
+ ]}},
+ {t:'A sintaxe é a mesma', codigo:
+`SELECT nome, departamento, salario,
+       ROW_NUMBER() OVER (PARTITION BY departamento ORDER BY salario DESC) AS rn,
+       RANK()       OVER (PARTITION BY departamento ORDER BY salario DESC) AS rk,
+       DENSE_RANK() OVER (PARTITION BY departamento ORDER BY salario DESC) AS dr
+FROM funcionarios;`,
+  nota:'PARTITION BY define o grupo (o contador reinicia a cada departamento). ORDER BY define quem é o primeiro.'},
+ {atencao:'ROW_NUMBER com empate desempata **arbitrariamente** — o resultado pode mudar entre execuções. Acrescente um critério estável: `ORDER BY salario DESC, id`.'}
+],
+caso:{t:'Os três maiores salários do departamento',
+ p:'O RH pede "os 3 maiores salários de cada departamento". No departamento de Vendas, dois funcionários ganham exatamente R$ 8.000, que é o segundo maior valor.'},
+q:{
+ pergunta:'Se o RH quer os três maiores **valores** de salário (não três pessoas), qual função usar?',
+ ops:[
+  {t:'DENSE_RANK() com filtro <= 3 — assim os dois empatados aparecem juntos e ainda sobra espaço para o terceiro valor distinto',
+   ok:true,
+   fb:'Exato. Com DENSE_RANK, os dois de R$ 8.000 ficam ambos na posição 2 e o próximo valor distinto é 3 — então você entrega quatro pessoas, mas três faixas salariais, que é o que foi pedido.'},
+  {t:'ROW_NUMBER() com filtro <= 3',
+   fb:'Isso devolve exatamente três pessoas e corta arbitrariamente um dos empatados — dois funcionários com o mesmo salário, um dentro e outro fora, sem critério defensável. Se o RH perguntar por que, não há resposta boa.'},
+  {t:'RANK() com filtro <= 3',
+   fb:'Chega perto, mas o RANK pula: os dois empatados ficam em 2 e o próximo valor vai para a posição 4 — que o filtro `<= 3` descarta. Você entregaria só duas faixas salariais em vez de três.'},
+  {t:'Qualquer uma das três, já que o filtro é o mesmo',
+   fb:'O filtro é idêntico, mas cada função produz uma numeração diferente diante do empate — e é justamente o empate que existe neste caso. A escolha muda quem aparece no resultado.'}
+ ],
+ reforco:'Antes de escolher, faça a pergunta do negócio em voz alta: **"três pessoas" ou "três valores"?** A primeira é ROW_NUMBER; a segunda é DENSE_RANK.'
+}});
+
+ESTUDO.add('ess-sql', {
+id:'ess-sql-4', ordem:4, titulo:'O segundo (ou N-ésimo) maior salário',
+secoes:[
+ {p:'Clássico de entrevista, e a resposta boa não é a mais curta — é a que continua correta com empates e quando o valor pedido não existe.'},
+ {t:'Com window function (a forma que escala)', codigo:
+`-- 2º maior salário DISTINTO da empresa
+WITH ranqueado AS (
+    SELECT salario,
+           DENSE_RANK() OVER (ORDER BY salario DESC) AS posicao
+    FROM funcionarios
+)
+SELECT DISTINCT salario
+FROM ranqueado
+WHERE posicao = 2;`,
+  nota:'DENSE_RANK porque a pergunta é sobre o segundo **valor**. Se três pessoas empatam no topo, o segundo valor continua sendo o segundo — o que é o esperado.'},
+ {t:'Por departamento, muda só a partição', codigo:
+`WITH ranqueado AS (
+    SELECT departamento, nome, salario,
+           DENSE_RANK() OVER (PARTITION BY departamento
+                              ORDER BY salario DESC) AS posicao
+    FROM funcionarios
+)
+SELECT departamento, nome, salario
+FROM ranqueado
+WHERE posicao = 2;`},
+ {t:'A versão sem window function', codigo:
+`-- funciona, mas cuidado com o OFFSET
+SELECT DISTINCT salario
+FROM funcionarios
+ORDER BY salario DESC
+OFFSET 1 ROW FETCH NEXT 1 ROW ONLY;    -- pula 1, pega 1
+
+-- versão com subquery correlacionada (lenta em tabela grande)
+SELECT MAX(salario) FROM funcionarios
+WHERE salario < (SELECT MAX(salario) FROM funcionarios);`,
+  nota:'A subquery com MAX funciona para o segundo, mas não generaliza: para o quinto maior ela vira um encadeamento impraticável.'},
+ {atencao:'O `DISTINCT` importa. Sem ele, se três pessoas ganham o maior salário, "pular a primeira linha" te devolve o mesmo valor de novo — e você responde errado achando que acertou.'}
+],
+caso:{t:'A pergunta na entrevista',
+ p:'Pedem o segundo maior salário. Na tabela, dois funcionários ganham R$ 15.000 (o maior) e um ganha R$ 12.000. O candidato responde com `ORDER BY salario DESC LIMIT 1 OFFSET 1`.'},
+q:{
+ pergunta:'O que essa resposta devolve, e por quê?',
+ ops:[
+  {t:'R$ 15.000 — porque sem DISTINCT o OFFSET pula apenas uma das duas linhas empatadas',
+   ok:true,
+   fb:'Isso. O OFFSET opera sobre **linhas**, não sobre valores distintos. Ele pula a primeira linha de 15.000 e devolve a segunda linha, que também é 15.000. A resposta parece plausível e está errada.'},
+  {t:'R$ 12.000 — o resultado correto',
+   fb:'Só seria 12.000 se cada salário aparecesse uma única vez. O enunciado diz que dois funcionários ganham 15.000, e é justamente esse detalhe que a solução ignora.'},
+  {t:'Erro, porque OFFSET exige ORDER BY explícito',
+   fb:'O ORDER BY está presente na consulta, então não há erro de sintaxe. O problema é semântico: o resultado sai errado sem nenhum aviso.'},
+  {t:'NULL, porque não existe segunda posição',
+   fb:'Existem três linhas na tabela, então há segunda linha para retornar. A questão é qual — e ela carrega o mesmo valor da primeira.'}
+ ],
+ reforco:'Sempre pergunte se a busca é por **valor distinto** ou por **pessoa**. Para valor, `DENSE_RANK` ou `DISTINCT` antes do OFFSET. E prefira a window function: ela generaliza para o N-ésimo e para "por departamento" sem reescrever nada.'
+}});
+
+ESTUDO.add('ess-sql', {
+id:'ess-sql-5', ordem:5, titulo:'UNION e UNION ALL',
+secoes:[
+ {p:'Os dois empilham o resultado de duas consultas, uma embaixo da outra. A diferença é o que acontece com as linhas repetidas — e o preço disso.'},
+ {t:'A diferença', codigo:
+`SELECT cliente FROM vendas_2025      -- ACME, Beta
+UNION
+SELECT cliente FROM vendas_2026;     -- ACME, Gama
+-- resultado: ACME, Beta, Gama       (3 linhas, sem repetição)
+
+SELECT cliente FROM vendas_2025
+UNION ALL
+SELECT cliente FROM vendas_2026;
+-- resultado: ACME, Beta, ACME, Gama (4 linhas, tudo)`,
+  nota:'UNION remove duplicados; UNION ALL não remove nada.'},
+ {t:'O custo escondido', p:'Para eliminar duplicados, o banco precisa **comparar todas as linhas entre si** — normalmente ordenando ou construindo uma tabela hash. Em milhões de linhas isso é caro em tempo e memória. O UNION ALL só concatena, sem trabalho extra.'},
+ {t:'Regras que valem para os dois', passos:[
+  'A quantidade de colunas precisa ser igual nas duas consultas.',
+  'Os tipos precisam ser compatíveis, na mesma ordem.',
+  'Os nomes das colunas vêm da primeira consulta.',
+  'O `ORDER BY` vai no final, valendo para o resultado combinado.'
+ ]},
+ {dica:'Use `UNION ALL` por padrão. Só troque para `UNION` quando a duplicidade for realmente possível **e** indesejada — e, mesmo assim, avalie se não é melhor resolver a duplicidade na origem.'}
+],
+caso:{t:'Empilhando o histórico',
+ p:'Você precisa juntar as vendas de três tabelas anuais (2024, 2025, 2026) para alimentar um dashboard. Cada tabela tem as mesmas colunas e cada pedido existe em apenas uma delas, porque são períodos distintos.'},
+q:{
+ pergunta:'Qual você usa, e por quê?',
+ ops:[
+  {t:'UNION ALL — não há possibilidade de duplicidade entre períodos distintos, então pagar pela deduplicação seria desperdício',
+   ok:true,
+   fb:'Exato, e o raciocínio é o que importa: você olhou para o **dado** antes de escolher o operador. Períodos mutuamente exclusivos não geram repetição, então a comparação linha a linha do UNION não encontraria nada e custaria caro à toa.'},
+  {t:'UNION — é mais seguro, garante que nenhuma duplicata passe',
+   fb:'É a escolha por precaução, e ela cobra caro: a deduplicação exige ordenação ou hash de todo o conjunto. Além disso, "mais seguro" é enganoso aqui — se aparecer duplicata entre anos, isso é um **defeito de dado** que você quer descobrir, não esconder.'},
+  {t:'Tanto faz: o otimizador percebe que não há duplicatas e ignora a diferença',
+   fb:'O otimizador não sabe de antemão que os períodos são exclusivos — essa é uma informação do negócio, não do esquema. Ele vai executar a deduplicação que você pediu.'},
+  {t:'JOIN entre as três tabelas',
+   fb:'JOIN combina colunas **lado a lado**, relacionando linhas por chave. Aqui você quer empilhar linhas, uma embaixo da outra, mantendo a mesma estrutura — que é o papel do UNION.'}
+ ],
+ reforco:'UNION ALL empilha e pronto. UNION empilha e deduplica, com custo de ordenação. Se você sabe que não há repetição, usar UNION é pagar por um trabalho que não produz efeito.'
+}});
+
+ESTUDO.add('ess-sql', {
+id:'ess-sql-6', ordem:6, titulo:'Os tipos de JOIN',
+secoes:[
+ {p:'JOIN combina tabelas **lado a lado**, relacionando linhas por uma condição. O tipo define o que acontece quando não existe correspondência.'},
+ {t:'Os quatro principais', tabela:{cab:['Tipo','Retorna'],linhas:[
+   ['INNER JOIN','Só o que existe nas duas tabelas'],
+   ['LEFT JOIN','Tudo da esquerda; NULL onde não houver par à direita'],
+   ['RIGHT JOIN','Tudo da direita; NULL à esquerda'],
+   ['FULL OUTER JOIN','Tudo dos dois lados, com NULL onde faltar'],
+   ['CROSS JOIN','Todas as combinações possíveis (produto cartesiano)']
+ ]}},
+ {t:'O padrão que mais se usa no dia a dia', codigo:
+`-- clientes e seus pedidos, incluindo quem nunca comprou
+SELECT c.nome, COUNT(p.id) AS pedidos
+FROM clientes c
+LEFT JOIN pedidos p ON p.cliente_id = c.id
+GROUP BY c.nome;
+
+-- clientes que NUNCA compraram (anti-join)
+SELECT c.nome
+FROM clientes c
+LEFT JOIN pedidos p ON p.cliente_id = c.id
+WHERE p.id IS NULL;`,
+  nota:'O anti-join é o LEFT JOIN seguido de `IS NULL` na chave da direita: sobram exatamente as linhas que não encontraram par.'},
+ {erro:'Filtro da tabela da direita dentro do `WHERE` transforma o LEFT JOIN em INNER, porque descarta as linhas com NULL. Se o filtro precisa preservar os sem-par, ele vai na cláusula `ON`.'},
+ {t:'A armadilha do fan-out', p:'Se a tabela da direita tem **mais de uma linha por chave**, o join multiplica as linhas da esquerda — e qualquer soma depois disso vem inflada. Antes de confiar no número, compare `COUNT(*)` com `COUNT(DISTINCT chave)`.'}
+],
+caso:{t:'O relatório de clientes sem compra',
+ p:'Você precisa listar clientes que não fizeram nenhum pedido em 2026. Um colega escreveu: `FROM clientes c LEFT JOIN pedidos p ON p.cliente_id = c.id WHERE p.data >= "2026-01-01" AND p.id IS NULL`.'},
+q:{
+ pergunta:'Quantas linhas essa query retorna, e por quê?',
+ ops:[
+  {t:'Zero — as duas condições do WHERE se contradizem: uma exige data preenchida, a outra exige a linha inexistente',
+   ok:true,
+   fb:'Exato. Se `p.id IS NULL`, então `p.data` também é NULL, e `NULL >= "2026-01-01"` nunca é verdadeiro. As duas condições jamais coexistem. A correção é mover o filtro de data para o `ON`, onde ele restringe o pareamento sem eliminar os sem-par.'},
+  {t:'Os clientes sem pedido em 2026, como pretendido',
+   fb:'A intenção estava certa, mas a execução não. Assim que `p.id IS NULL` é satisfeito, todas as outras colunas de `p` também são NULL — e o filtro de data as descarta.'},
+  {t:'Todos os clientes, porque o LEFT JOIN preserva a esquerda',
+   fb:'O LEFT JOIN preserva a esquerda no momento do join, mas o WHERE roda **depois** e pode descartar o que ele preservou. É essa sequência que causa o problema.'},
+  {t:'Erro de sintaxe por misturar IS NULL com comparação de data',
+   fb:'A sintaxe é válida e a query executa normalmente. Ela apenas devolve conjunto vazio — o pior tipo de defeito, porque não avisa.'}
+ ],
+ reforco:'Regra: filtro que **restringe o pareamento** vai no `ON`; filtro que **descarta o resultado** vai no `WHERE`. Em anti-join com condição de data, a data quase sempre pertence ao `ON`.'
+}});
+
+ESTUDO.add('ess-sql', {
+id:'ess-sql-7', ordem:7, titulo:'CTE ou subquery',
+secoes:[
+ {p:'As duas criam um resultado intermediário. A escolha é sobretudo de **legibilidade** — e legibilidade, em query que outra pessoa vai manter, é critério técnico.'},
+ {t:'A mesma lógica, escrita das duas formas', codigo:
+`-- subquery aninhada: lê-se de dentro para fora
+SELECT loja, total
+FROM (
+    SELECT loja, SUM(valor) AS total
+    FROM vendas
+    WHERE data >= '2026-01-01'
+    GROUP BY loja
+) x
+WHERE total > 100000;
+
+-- CTE: lê-se de cima para baixo, em etapas nomeadas
+WITH faturamento_2026 AS (
+    SELECT loja, SUM(valor) AS total
+    FROM vendas
+    WHERE data >= '2026-01-01'
+    GROUP BY loja
+)
+SELECT loja, total
+FROM faturamento_2026
+WHERE total > 100000;`,
+  nota:'Com duas etapas a diferença é pequena. Com cinco, a subquery aninhada vira ilegível e a CTE continua linear.'},
+ {t:'Quando cada uma é melhor', tabela:{cab:['Situação','Escolha'],linhas:[
+   ['Lógica em várias etapas','CTE — cada etapa ganha um nome'],
+   ['Reusar o mesmo resultado 2x na query','CTE — escreve uma vez'],
+   ['Hierarquia (gestor do gestor)','CTE recursiva — só ela faz'],
+   ['Filtro simples e curto','Subquery — não vale o cerimonial'],
+   ['Teste de existência','`EXISTS` com subquery correlacionada']
+ ]}},
+ {atencao:'CTE **não** garante materialização nem melhora desempenho por si só. Em vários bancos ela é reescrita como subquery pelo otimizador. Use por clareza, não esperando ganho de performance.'},
+ {dica:'Em revisão de código, CTE nomeada por etapa vale ouro: dá para conferir o resultado de cada bloco isoladamente, o que é impossível com subqueries aninhadas.'}
+],
+caso:{t:'A query de 80 linhas',
+ p:'Você herdou uma query com quatro subqueries aninhadas, uma dentro da outra, sem nenhum comentário. O número que ela produz está divergindo e você precisa achar onde.'},
+q:{
+ pergunta:'Qual é a primeira coisa a fazer?',
+ ops:[
+  {t:'Reescrever em CTEs nomeadas por etapa, conferindo o resultado de cada bloco isoladamente até achar onde o número muda',
+   ok:true,
+   fb:'Isso. A reescrita não é cosmética: ela permite executar cada CTE separadamente e comparar contagens etapa por etapa. Você troca uma caixa-preta por quatro caixas inspecionáveis — e o defeito aparece.'},
+  {t:'Executar a query inteira e comparar o total com a origem',
+   fb:'Você já sabe que o total diverge — foi o que motivou a investigação. Comparar de novo confirma o sintoma sem localizar a causa.'},
+  {t:'Reescrever a query do zero com a sua própria lógica',
+   fb:'Você perderia as regras implícitas que estão embutidas ali, e algumas delas provavelmente estão certas. Além disso, se o número novo diferir, você não saberá se corrigiu um defeito ou introduziu outro.'},
+  {t:'Adicionar índices para acelerar os testes',
+   fb:'Isso ataca o tempo de execução, não a corretude. O problema declarado é número divergente, não lentidão.'}
+ ],
+ reforco:'CTE é ferramenta de diagnóstico, não só de estilo. Query que você não consegue conferir por partes é query em que você não consegue confiar.'
+}});
+
+ESTUDO.add('ess-sql', {
+id:'ess-sql-8', ordem:8, titulo:'Window functions',
+secoes:[
+ {p:'Window function calcula um valor **olhando para um conjunto de linhas relacionadas** — sem colapsar o resultado. É a diferença central para o GROUP BY: a agregação reduz 1.000 linhas a 10; a window function mantém as 1.000 e acrescenta uma coluna.'},
+ {t:'A anatomia', codigo:
+`SUM(valor) OVER (
+    PARTITION BY regiao        -- o grupo (opcional)
+    ORDER BY mes               -- a progressão (opcional)
+    ROWS UNBOUNDED PRECEDING   -- o frame (opcional)
+)`,
+  nota:'O `OVER` é o que transforma uma função comum em window function. Sem PARTITION BY, a janela é a tabela inteira.'},
+ {t:'As que resolvem quase tudo', tabela:{cab:['Função','Para quê'],linhas:[
+   ['ROW_NUMBER()','Numerar; pegar o top 1 por grupo'],
+   ['RANK() / DENSE_RANK()','Colocação com empate'],
+   ['LAG() / LEAD()','Comparar com a linha anterior ou seguinte'],
+   ['SUM() OVER','Acumulado ou total do grupo na mesma linha'],
+   ['AVG() OVER','Média móvel'],
+   ['FIRST_VALUE() / LAST_VALUE()','Primeiro ou último do grupo']
+ ]}},
+ {t:'Exemplo do dia a dia', codigo:
+`SELECT mes, regiao, valor,
+       LAG(valor) OVER (PARTITION BY regiao ORDER BY mes)        AS mes_anterior,
+       valor - LAG(valor) OVER (PARTITION BY regiao ORDER BY mes) AS variacao,
+       SUM(valor) OVER (PARTITION BY regiao)                      AS total_regiao,
+       ROUND(100.0 * valor / SUM(valor) OVER (PARTITION BY regiao), 1) AS pct_regiao
+FROM vendas_mes;`,
+  nota:'Repare na última coluna: o percentual sobre o total da região, sem subquery e sem join. É o caso em que a window function economiza mais trabalho.'},
+ {atencao:'Window function é calculada **depois** do WHERE e do GROUP BY, e por isso não pode ser usada no WHERE. Para filtrar por ela, envolva em CTE ou subquery.'}
+],
+caso:{t:'O percentual sobre o total',
+ p:'Você precisa mostrar, na mesma linha de cada produto, o faturamento dele e quanto isso representa do total da categoria. A tabela tem 500 mil linhas.'},
+q:{
+ pergunta:'Qual abordagem é a mais direta?',
+ ops:[
+  {t:'`SUM(valor) OVER (PARTITION BY categoria)` na mesma consulta — a janela devolve o total da categoria em cada linha, sem join',
+   ok:true,
+   fb:'Exato. Esse é o caso de uso que mais economiza esforço: sem a window function você precisaria de uma subquery agregada e um join de volta. A janela resolve em uma passagem, na mesma linha.'},
+  {t:'Um GROUP BY por categoria e depois um JOIN de volta com a tabela original',
+   fb:'Funciona e é o que se fazia antes das window functions — mas exige uma varredura extra e um join, além de mais código para manter. É a solução correta pelo caminho mais longo.'},
+  {t:'Uma subquery correlacionada calculando o total dentro do SELECT',
+   fb:'Devolve o resultado certo, mas a subquery é reavaliada para cada linha. Com 500 mil linhas, isso costuma ser ordens de magnitude mais lento.'},
+  {t:'Calcular o total no Power BI, depois da extração',
+   fb:'Empurra para a camada de BI um cálculo que o banco faz melhor e mais perto do dado. Também aumenta o volume trafegado e espalha a regra em dois lugares.'}
+ ],
+ reforco:'A frase que resume: **GROUP BY colapsa linhas; window function acrescenta coluna.** Se a pergunta é "quanto isso representa do total", quase sempre é window function.'
+}});
+
+ESTUDO.add('ess-sql', {
+id:'ess-sql-9', ordem:9, titulo:'DELETE, TRUNCATE e DROP',
+secoes:[
+ {p:'Os três removem dados, em níveis muito diferentes de destruição. Confundir custa caro — e um deles não tem volta.'},
+ {t:'A comparação', tabela:{cab:['','DELETE','TRUNCATE','DROP'],linhas:[
+   ['O que remove','Linhas escolhidas','Todas as linhas','A tabela inteira'],
+   ['Aceita WHERE','Sim','Não','Não'],
+   ['A estrutura sobrevive','Sim','Sim','Não'],
+   ['Tipo de comando','DML','DDL','DDL'],
+   ['Rollback em transação','Sim','Depende do banco','Geralmente não'],
+   ['Dispara trigger','Sim','Não','Não'],
+   ['Velocidade','Lento (linha a linha)','Rápido','Rápido'],
+   ['Reseta identity/sequence','Não','Geralmente sim','—']
+ ]}},
+ {t:'Na prática', codigo:
+`DELETE FROM vendas WHERE data < '2020-01-01';  -- remove parte
+TRUNCATE TABLE staging_vendas;                  -- esvazia tudo, rápido
+DROP TABLE staging_vendas;                      -- a tabela deixa de existir`},
+ {erro:'`DELETE` sem `WHERE` apaga a tabela inteira, linha por linha — devagar e gerando log gigante. Se a intenção era esvaziar, o comando é TRUNCATE.'},
+ {dica:'Antes de qualquer DELETE em produção: rode a mesma condição como `SELECT COUNT(*)` primeiro. O número que voltar é exatamente quantas linhas você está prestes a remover.'}
+],
+caso:{t:'Limpando a staging antes da carga',
+ p:'Seu pipeline diário precisa esvaziar completamente a tabela `staging_vendas` (12 milhões de linhas) antes de recarregar. Hoje ele usa `DELETE FROM staging_vendas`, e essa etapa leva 8 minutos.'},
+q:{
+ pergunta:'O que você muda, e o que precisa verificar antes?',
+ ops:[
+  {t:'Trocar por TRUNCATE, verificando antes se não há trigger necessária nem chave estrangeira apontando para a tabela',
+   ok:true,
+   fb:'Isso, e a verificação é o ponto que separa a resposta boa da apressada. TRUNCATE é muito mais rápido porque desaloca páginas em vez de registrar cada linha — mas ele não dispara trigger e é bloqueado por FK referenciando a tabela. Confirmado isso, a troca é segura e transforma 8 minutos em segundos.'},
+  {t:'Trocar por DROP e recriar a tabela a cada carga',
+   fb:'Funciona, mas você perde índices, permissões e constraints a cada execução — e precisa recriá-los. É mais frágil e mais lento no total do que simplesmente esvaziar.'},
+  {t:'Manter o DELETE e adicionar índice para acelerar',
+   fb:'Índice acelera a **busca** das linhas a remover, e aqui não há busca: são todas. O custo está no registro linha a linha em log de transação, que o índice não reduz — pelo contrário, cada índice torna o DELETE mais caro.'},
+  {t:'Fazer DELETE em lotes de 100 mil linhas',
+   fb:'É uma técnica válida quando você **precisa** de DELETE (com WHERE, em produção, para não travar a tabela). Para esvaziar tudo, é contornar a limitação em vez de usar o comando certo.'}
+ ],
+ reforco:'Esvaziar tudo → TRUNCATE. Remover parte → DELETE com WHERE (e confira com SELECT antes). Eliminar a tabela → DROP. E em staging, considere ainda a escrita por partição com sobrescrita, que torna o reprocessamento seguro.'
+}});
+
+ESTUDO.add('ess-sql', {
+id:'ess-sql-10', ordem:10, titulo:'Encontrar e remover duplicados',
+secoes:[
+ {p:'Antes de remover, defina o que é duplicado. Linha **inteiramente** idêntica é raro; o comum é a mesma **chave de negócio** aparecendo mais de uma vez com alguma coluna diferente (data de carga, id técnico).'},
+ {t:'Passo 1 — diagnosticar', codigo:
+`-- existe duplicidade?
+SELECT COUNT(*) AS linhas,
+       COUNT(DISTINCT pedido_id) AS chaves_unicas
+FROM pedidos;
+
+-- quais chaves se repetem, e quantas vezes
+SELECT pedido_id, COUNT(*) AS vezes
+FROM pedidos
+GROUP BY pedido_id
+HAVING COUNT(*) > 1
+ORDER BY vezes DESC;`,
+  nota:'A diferença entre as duas contagens é exatamente o excedente. Esse número é o que você reporta antes de mexer em qualquer coisa.'},
+ {t:'Passo 2 — decidir qual linha fica', p:'Essa é uma decisão de **negócio**, não técnica: a mais recente? a primeira carregada? a que tem mais campos preenchidos? Sem esse critério, qualquer remoção é arbitrária.'},
+ {t:'Passo 3 — remover de forma determinística', codigo:
+`-- mantém a linha mais recente de cada pedido
+WITH numerado AS (
+    SELECT ctid,                      -- Postgres; use rowid/ID no seu banco
+           ROW_NUMBER() OVER (PARTITION BY pedido_id
+                              ORDER BY carregado_em DESC) AS rn
+    FROM pedidos
+)
+DELETE FROM pedidos
+WHERE ctid IN (SELECT ctid FROM numerado WHERE rn > 1);`,
+  nota:'O `ORDER BY` dentro da janela é o que torna a operação determinística: rodar duas vezes produz o mesmo resultado.'},
+ {atencao:'`SELECT DISTINCT` só elimina linhas **totalmente** idênticas. Se houver um id técnico ou timestamp de carga diferente, a duplicata sobrevive ao DISTINCT — e você conclui, erradamente, que não havia problema.'},
+ {dica:'Depois de limpar, crie a constraint que impede a volta: `UNIQUE (pedido_id)`. Limpeza sem prevenção é faxina que se repete todo mês.'}
+],
+caso:{t:'A carga que rodou duas vezes',
+ p:'Uma falha no agendador fez a carga executar duas vezes. A tabela tem 800 mil linhas e 600 mil pedidos distintos. Cada linha tem um `carregado_em` diferente entre as duas execuções.'},
+q:{
+ pergunta:'Qual abordagem resolve corretamente?',
+ ops:[
+  {t:'Numerar por pedido_id ordenando por carregado_em e remover as linhas com rn > 1, depois criar constraint de unicidade',
+   ok:true,
+   fb:'Exato, e a constraint no final é o que fecha o ciclo. A numeração torna a escolha explícita e reproduzível — você sabe qual versão ficou e por quê. Sem a constraint, o próximo erro do agendador recria o problema.'},
+  {t:'`SELECT DISTINCT *` para uma nova tabela e substituir a original',
+   fb:'Não funcionaria neste caso: o `carregado_em` difere entre as duas execuções, então as linhas não são idênticas e o DISTINCT preserva as duas. É a armadilha exata deste cenário.'},
+  {t:'Apagar tudo e recarregar do zero',
+   fb:'É uma opção defensável se você tiver certeza de que a origem está íntegra e o tempo permitir. Mas é a solução mais cara, e não deixa evidência de quantas linhas eram duplicadas — informação que alguém vai pedir.'},
+  {t:'`DELETE FROM pedidos WHERE carregado_em = (segunda execução)`',
+   fb:'Parece direto e é arriscado: se a segunda execução também trouxe pedidos que a primeira não tinha (por chegada tardia), você apagaria dado legítimo. A remoção deve ser guiada pela **chave duplicada**, não pelo horário.'}
+ ],
+ reforco:'Roteiro: (1) meça a duplicidade e reporte o número; (2) defina com o negócio qual linha fica; (3) remova de forma determinística com ROW_NUMBER; (4) crie a constraint que impede a recorrência.'
+}});
+
+</script>
+<script>/* js/content/essenciais-python.js */
+/* ═══════════════════════════════════════════════════════════
+   DataLab OS · ESSENCIAIS — PYTHON
+   ═══════════════════════════════════════════════════════════ */
+
+MODULO.add('essenciais', {
+id:'ess-py', num:2, mod:'ess-py', nome:'Python essencial',
+resumo:'Estruturas de dados, o que é mutável, cópias, geradores e o pandas do dia a dia.',
+min:35,
+consolidado:[
+ 'Lista muda, tupla não; set não tem ordem nem repetição; dicionário é chave→valor.',
+ '`==` compara valor, `is` compara identidade — objetos diferentes com o mesmo conteúdo.',
+ 'Cópia rasa compartilha os objetos internos; profunda duplica tudo.',
+ 'Gerador produz sob demanda e não guarda a sequência inteira na memória.',
+ '`loc` usa rótulo, `iloc` usa posição — e o corte com `loc` inclui o fim.'
+]});
+
+ESTUDO.add('ess-py', {
+id:'ess-py-1', ordem:1, titulo:'Lista, tupla, set e dicionário',
+secoes:[
+ {p:'São as quatro estruturas que você usa o tempo todo. A escolha certa não é estilo: ela muda desempenho e evita bugs.'},
+ {t:'A comparação', tabela:{cab:['','Lista','Tupla','Set','Dicionário'],linhas:[
+   ['Sintaxe','`[1,2,3]`','`(1,2,3)`','`{1,2,3}`','`{"a":1}`'],
+   ['Mutável','Sim','Não','Sim','Sim'],
+   ['Ordenado','Sim','Sim','Não','Sim (3.7+)'],
+   ['Aceita repetido','Sim','Sim','Não','Chave não'],
+   ['Busca por valor','Lenta (O(n))','Lenta','**Rápida (O(1))**','**Rápida por chave**'],
+   ['Serve de chave de dict','Não','Sim','Não','Não']
+ ]}},
+ {t:'A diferença que aparece em performance', codigo:
+`# 100 mil clientes, verificando se cada pedido tem cliente válido
+clientes_lista = [...]   # 100.000 itens
+clientes_set   = set(clientes_lista)
+
+if cliente_id in clientes_lista:   # percorre até achar — lento
+if cliente_id in clientes_set:     # calcula o hash e vai direto — rápido`,
+  nota:'Para 100 mil verificações, a versão com set costuma ser milhares de vezes mais rápida. É a otimização de uma linha que mais rende em script de dados.'},
+ {t:'Quando usar cada uma', passos:[
+  '**Lista** — sequência que vai mudar: acumular resultados, iterar em ordem.',
+  '**Tupla** — dado que não deve mudar: coordenadas, registro fixo, chave composta de dicionário.',
+  '**Set** — testar pertencimento, remover duplicados, operações de conjunto (diferença, interseção).',
+  '**Dicionário** — mapear identificador para valor; é o "de-para" natural.'
+ ]},
+ {dica:'`set(lista_a) - set(lista_b)` devolve o que existe em A e não em B. É o anti-join do SQL, em uma linha.'}
+],
+caso:{t:'A conferência que demora 40 minutos',
+ p:'Um script confere se cada um dos 200 mil pedidos tem cliente cadastrado. A lista de clientes tem 100 mil itens e a verificação é `if pedido.cliente_id in lista_clientes`. O script leva 40 minutos.'},
+q:{
+ pergunta:'Qual mudança de uma linha resolve, e por quê?',
+ ops:[
+  {t:'Converter a lista para set antes do laço — a busca deixa de percorrer item a item e passa a usar hash',
+   ok:true,
+   fb:'Isso. Em lista, o `in` percorre até encontrar: no pior caso, 100 mil comparações por pedido, vezes 200 mil pedidos. Em set, o custo é praticamente constante por consulta, porque o valor é localizado pelo hash.'},
+  {t:'Ordenar a lista antes do laço',
+   fb:'Ordenar ajudaria se você fizesse busca binária explicitamente — mas o operador `in` de lista não aproveita a ordenação: ele continua percorrendo linearmente.'},
+  {t:'Trocar o laço por list comprehension',
+   fb:'List comprehension muda a forma de escrever e o ganho é pequeno. O gargalo aqui é a **estrutura de busca**, não a sintaxe do laço.'},
+  {t:'Usar multiprocessing para paralelizar',
+   fb:'Você usaria vários núcleos para executar um algoritmo ineficiente mais rápido. Corrigir a estrutura de dados resolve melhor, com uma linha e sem complexidade nova.'}
+ ],
+ reforco:'Sempre que houver teste de pertencimento (`in`) dentro de um laço, a coleção testada deve ser **set** ou **dict** — nunca lista.'
+}});
+
+ESTUDO.add('ess-py', {
+id:'ess-py-2', ordem:2, titulo:'Funções lambda',
+secoes:[
+ {p:'`lambda` cria uma função anônima de **uma expressão só**. Ela existe para os casos em que escrever um `def` completo seria cerimônia demais — normalmente quando a função é passada como argumento para outra.'},
+ {t:'A equivalência', codigo:
+`# essas duas são a mesma coisa
+def dobro(x):
+    return x * 2
+
+dobro = lambda x: x * 2
+
+# onde lambda realmente brilha: como argumento
+vendas.sort(key=lambda v: v["valor"], reverse=True)
+df["faixa"] = df["valor"].apply(lambda x: "alto" if x > 1000 else "baixo")
+list(filter(lambda x: x > 0, numeros))`,
+  nota:'Repare que a lambda não tem `return`: o resultado da expressão já é o retorno.'},
+ {t:'Os limites', passos:[
+  'Só **uma expressão** — nada de `if/else` em bloco, laço ou múltiplas linhas.',
+  'Não tem nome útil no rastreamento de erro, o que dificulta depuração.',
+  'Atribuir lambda a uma variável (`f = lambda x: ...`) contraria a convenção: se vai ter nome, use `def`.'
+ ]},
+ {atencao:'Em pandas, `apply(lambda ...)` percorre linha a linha em Python puro. Quando existe operação vetorizada equivalente, ela é muito mais rápida: `df["v"] * 2` em vez de `df["v"].apply(lambda x: x*2)`.'},
+ {dica:'Regra prática: lambda cabe quando você consegue lê-la inteira sem quebrar a linha. Passou disso, é `def`.'}
+],
+caso:{t:'A coluna que demora para calcular',
+ p:'Em um DataFrame de 5 milhões de linhas, um colega criou a coluna de imposto assim: `df["imposto"] = df["valor"].apply(lambda x: x * 0.18)`. A célula demora quase um minuto.'},
+q:{
+ pergunta:'Qual é o problema e a correção?',
+ ops:[
+  {t:'O `apply` executa a lambda linha a linha em Python; `df["valor"] * 0.18` faz a mesma conta vetorizada, em C, muito mais rápido',
+   ok:true,
+   fb:'Exato. A lambda em si não é lenta — o que custa é sair do NumPy e voltar para o interpretador Python 5 milhões de vezes. A multiplicação direta opera sobre o array inteiro de uma vez.'},
+  {t:'A lambda precisa virar um `def` nomeado para melhorar o desempenho',
+   fb:'Trocar lambda por `def` não muda nada de velocidade: o custo está no `apply` percorrer linha a linha, não na forma como a função foi declarada.'},
+  {t:'Falta converter a coluna para float antes',
+   fb:'Se a coluna já é numérica, a conversão não altera o tempo. E se não fosse, o `apply` daria erro em vez de demorar.'},
+  {t:'Cinco milhões de linhas é muito; é esperado demorar',
+   fb:'Vetorizado, esse cálculo leva fração de segundo mesmo com 5 milhões de linhas. Aceitar a lentidão como inevitável é justamente o que impede a otimização.'}
+ ],
+ reforco:'Em pandas, procure a operação vetorizada antes de recorrer a `apply`. A ordem de preferência é: operação de coluna → método do pandas → `np.where`/`np.select` → `apply` como último recurso.'
+}});
+
+ESTUDO.add('ess-py', {
+id:'ess-py-3', ordem:3, titulo:'== ou is',
+secoes:[
+ {p:'`==` pergunta **"têm o mesmo conteúdo?"**. `is` pergunta **"são o mesmo objeto na memória?"**. Quase sempre você quer o primeiro.'},
+ {t:'A demonstração', codigo:
+`a = [1, 2, 3]
+b = [1, 2, 3]
+c = a
+
+a == b   # True  — mesmo conteúdo
+a is b   # False — objetos diferentes na memória
+a is c   # True  — c aponta para o mesmo objeto que a
+
+c.append(4)
+print(a)  # [1, 2, 3, 4]  <- a mudou junto, porque é o mesmo objeto`,
+  nota:'Esse último detalhe é a origem de muito bug: atribuir uma lista a outra variável **não copia** — cria outro nome para o mesmo objeto.'},
+ {t:'Onde `is` é o correto', codigo:
+`if valor is None:        # sempre assim, nunca == None
+if flag is True:         # quando importa ser o objeto True
+if df is None:           # em pandas, == com None dá resultado inesperado`,
+  nota:'`None`, `True` e `False` são objetos únicos (singletons) em Python, então comparar identidade é o idiomático e o mais seguro.'},
+ {atencao:'Números pequenos e strings curtas às vezes passam no `is` por causa de cache interno do Python (`a = 256; b = 256; a is b` → True, mas com 257 pode ser False). Nunca use `is` para comparar valores — o comportamento varia.'}
+],
+caso:{t:'O filtro que não pega nada',
+ p:'Um script tenta descartar linhas sem data com `if linha["data"] == None: continue`. Em pandas, valores ausentes viram `NaN`, e o filtro não descarta nada.'},
+q:{
+ pergunta:'O que está errado e como corrigir?',
+ ops:[
+  {t:'`NaN` não é `None` — em pandas o teste correto é `pd.isna(valor)`, que cobre NaN, None e NaT',
+   ok:true,
+   fb:'Isso. São ausências de tipos diferentes: `None` é o nulo do Python, `NaN` é o nulo do NumPy para float, e `NaT` é o de datas. `pd.isna()` cobre os três — e é por isso que existe.'},
+  {t:'Trocar `==` por `is`: `if linha["data"] is None`',
+   fb:'Corrige a forma de comparar com None, mas não resolve o caso: o valor é `NaN`, não `None`. O `is None` continuaria devolvendo False.'},
+  {t:'Converter a coluna para string antes de comparar',
+   fb:'Aí o `NaN` viraria a string `"nan"`, e você passaria a comparar texto — funciona por acidente e quebra quando aparecer um valor legítimo escrito assim.'},
+  {t:'Usar `if not linha["data"]`',
+   fb:'Perigoso: além de NaN, isso também descarta zero, string vazia e `False`, que podem ser valores válidos. O teste de ausência precisa ser explícito.'}
+ ],
+ reforco:'`==` para valor, `is` para identidade (e para `None`/`True`/`False`). Em pandas, ausência se testa com `pd.isna()` / `.isna()`, nunca com `== None`.'
+}});
+
+ESTUDO.add('ess-py', {
+id:'ess-py-4', ordem:4, titulo:'*args e **kwargs',
+secoes:[
+ {p:'Servem para uma função aceitar uma quantidade **variável** de argumentos. `*args` recolhe os posicionais em uma tupla; `**kwargs` recolhe os nomeados em um dicionário.'},
+ {t:'Como funciona', codigo:
+`def relatorio(titulo, *args, **kwargs):
+    print(titulo)     # obrigatório
+    print(args)       # tupla com os posicionais extras
+    print(kwargs)     # dict com os nomeados extras
+
+relatorio("Vendas", "SP", "RJ", formato="pdf", enviar=True)
+# Vendas
+# ('SP', 'RJ')
+# {'formato': 'pdf', 'enviar': True}`,
+  nota:'Os nomes `args` e `kwargs` são só convenção — o que importa é o `*` e o `**`. Mas fuja de renomear: todo mundo lê esses dois na hora.'},
+ {t:'O uso que você mais vai encontrar', codigo:
+`# repassar argumentos adiante sem enumerá-los
+def carregar(caminho, **kwargs):
+    return pd.read_csv(caminho, **kwargs)
+
+carregar("v.csv", sep=";", decimal=",", dtype={"cpf": str})
+
+# desempacotar na chamada
+config = {"sep": ";", "decimal": ","}
+df = pd.read_csv("v.csv", **config)`,
+  nota:'O `**` funciona nos dois sentidos: na definição ele **recolhe**; na chamada ele **desempacota**.'},
+ {t:'A ordem obrigatória', codigo:
+`def f(obrigatorio, opcional=10, *args, so_nomeado=None, **kwargs):
+    ...
+# posicionais -> com padrão -> *args -> só-nomeados -> **kwargs`},
+ {atencao:'Nunca use valor mutável como padrão: `def f(itens=[])` cria a lista **uma vez** e ela persiste entre chamadas. O correto é `def f(itens=None)` e, dentro, `itens = itens or []`.'}
+],
+caso:{t:'A função de carga que precisa ser flexível',
+ p:'Você tem uma função `carregar(caminho)` usada em cinco scripts. Agora um deles precisa de `sep=";"`, outro de `encoding="latin-1"` e um terceiro de `dtype`. Você não quer criar cinco funções nem uma lista enorme de parâmetros.'},
+q:{
+ pergunta:'Qual é a solução idiomática?',
+ ops:[
+  {t:'`def carregar(caminho, **kwargs)` e repassar com `pd.read_csv(caminho, **kwargs)` — cada chamada informa só o que precisa',
+   ok:true,
+   fb:'Exato. A função não precisa conhecer de antemão todas as opções do `read_csv`: ela recolhe o que vier e repassa. Você ganha flexibilidade sem inflar a assinatura nem duplicar código.'},
+  {t:'Criar um parâmetro para cada opção possível, com valores padrão',
+   fb:'Funciona por um tempo e cresce sem controle: cada nova necessidade vira mais um parâmetro, e a assinatura fica ilegível. Você também acaba replicando a documentação do pandas.'},
+  {t:'Receber um dicionário de configuração como parâmetro normal',
+   fb:'É bem próximo e aceitável — a diferença é que com `**kwargs` a chamada fica mais natural (`carregar("v.csv", sep=";")` em vez de `carregar("v.csv", {"sep": ";"})`) e o repasse é direto.'},
+  {t:'Usar variáveis globais para as opções de cada script',
+   fb:'Global torna a função dependente de estado externo invisível: o mesmo código passa a se comportar de formas diferentes conforme o que foi definido antes, e isso é muito difícil de depurar.'}
+ ],
+ reforco:'`*args` para posicionais variáveis, `**kwargs` para nomeados variáveis. O padrão de repassar `**kwargs` para a função interna é o que torna wrappers flexíveis sem duplicar assinatura.'
+}});
+
+ESTUDO.add('ess-py', {
+id:'ess-py-5', ordem:5, titulo:'Cópia rasa e cópia profunda',
+secoes:[
+ {p:'Atribuir não copia. `b = a` cria apenas outro nome para o **mesmo** objeto. Copiar de verdade tem dois níveis, e a diferença só aparece quando há estruturas aninhadas.'},
+ {t:'Os três comportamentos', codigo:
+`import copy
+original = [[1, 2], [3, 4]]
+
+referencia = original                    # mesmo objeto
+rasa       = copy.copy(original)         # ou original.copy() / original[:]
+profunda   = copy.deepcopy(original)
+
+original[0][0] = 99
+
+print(referencia)  # [[99, 2], [3, 4]]  <- mudou
+print(rasa)        # [[99, 2], [3, 4]]  <- mudou também!
+print(profunda)    # [[1, 2], [3, 4]]   <- preservada`,
+  nota:'A cópia rasa cria uma lista externa nova, mas as listas internas continuam sendo as mesmas — compartilhadas com o original.'},
+ {t:'O modelo mental', p:'Pense na cópia rasa como uma **pasta nova com atalhos para os mesmos arquivos**: a pasta é outra, os arquivos são os mesmos. A cópia profunda duplica também os arquivos.'},
+ {t:'Quando importa no dia a dia', codigo:
+`# pandas: o mesmo conceito
+df2 = df              # referência — alterar df2 altera df
+df2 = df.copy()       # cópia (profunda por padrão para os dados)
+df2 = df.copy(deep=False)   # rasa
+
+# configuração aninhada: caso clássico de deepcopy
+config_teste = copy.deepcopy(config_producao)
+config_teste["banco"]["host"] = "localhost"   # não afeta produção`},
+ {atencao:'`deepcopy` percorre a estrutura inteira e é caro em objetos grandes. Use quando houver aninhamento **e** intenção de modificar; para dados planos, a cópia rasa basta.'}
+],
+caso:{t:'A configuração que vazou para produção',
+ p:'Um script faz `cfg_teste = cfg_prod.copy()` e depois `cfg_teste["banco"]["host"] = "localhost"`. Ao rodar, ele se conecta ao banco local — mas o processo de produção, que roda em seguida no mesmo script, também passa a apontar para localhost.'},
+q:{
+ pergunta:'Por que isso aconteceu?',
+ ops:[
+  {t:'`.copy()` é cópia rasa: o dicionário externo é novo, mas o dicionário interno `banco` continua sendo o mesmo objeto nos dois',
+   ok:true,
+   fb:'Exato. A alteração foi feita **dentro** de um objeto aninhado, que a cópia rasa não duplicou. Para isolar de verdade, o caso pedia `copy.deepcopy(cfg_prod)`.'},
+  {t:'`.copy()` não existe para dicionários; o comando não fez nada',
+   fb:'Existe e funciona — `dict.copy()` é cópia rasa. Justamente por funcionar parcialmente é que o bug engana: o nível externo realmente fica independente.'},
+  {t:'Faltou reatribuir `cfg_prod` depois da alteração',
+   fb:'Não houve reatribuição nenhuma: a alteração foi feita direto no objeto interno compartilhado. É a mutação no lugar que propaga o efeito.'},
+  {t:'É comportamento esperado de dicionário em Python',
+   fb:'O comportamento é esperado da **cópia rasa**, não do dicionário. Com `deepcopy`, o mesmo código produziria o isolamento pretendido.'}
+ ],
+ reforco:'Estrutura aninhada + intenção de modificar = `copy.deepcopy()`. E lembre que `b = a` não copia nada: cria outro nome para o mesmo objeto.'
+}});
+
+ESTUDO.add('ess-py', {
+id:'ess-py-6', ordem:6, titulo:'Geradores',
+secoes:[
+ {p:'Um gerador produz valores **sob demanda**, um de cada vez, em vez de construir a sequência inteira na memória. É a diferença entre imprimir a lista telefônica e ditar um número quando alguém pede.'},
+ {t:'Como se cria', codigo:
+`# função geradora: usa yield em vez de return
+def ler_linhas(caminho):
+    with open(caminho) as f:
+        for linha in f:
+            yield linha.strip()      # entrega uma e pausa
+
+# expressão geradora: parênteses em vez de colchetes
+quadrados_lista  = [x**2 for x in range(10_000_000)]   # ~400 MB na memória
+quadrados_gerador = (x**2 for x in range(10_000_000))  # alguns bytes`,
+  nota:'O `yield` suspende a função e guarda o ponto onde parou. Na próxima solicitação, ela retoma dali.'},
+ {t:'O que muda na prática', tabela:{cab:['','Lista','Gerador'],linhas:[
+   ['Memória','Toda a sequência','Um item por vez'],
+   ['Quando calcula','De uma vez','Sob demanda'],
+   ['Percorrer mais de uma vez','Sim','Não — esgota'],
+   ['Saber o tamanho (`len`)','Sim','Não'],
+   ['Acessar por índice','Sim','Não']
+ ]}},
+ {t:'Onde isso salva o dia', codigo:
+`# arquivo de 8 GB que não cabe na memória
+def linhas_validas(caminho):
+    for linha in ler_linhas(caminho):
+        if linha and not linha.startswith("#"):
+            yield linha
+
+total = sum(1 for _ in linhas_validas("enorme.csv"))   # processa sem carregar
+
+# pandas tem o equivalente
+for bloco in pd.read_csv("enorme.csv", chunksize=100_000):
+    processar(bloco)`},
+ {atencao:'Gerador **esgota**: depois de percorrido, uma segunda iteração não devolve nada. Se precisar dos dados duas vezes, materialize com `list(...)` — assumindo que caibam na memória.'}
+],
+caso:{t:'O arquivo que não cabe na memória',
+ p:'Você precisa contar quantas linhas de um CSV de 8 GB têm valor acima de mil. A máquina tem 16 GB de RAM e o `pd.read_csv` completo estoura a memória.'},
+q:{
+ pergunta:'Qual abordagem resolve?',
+ ops:[
+  {t:'Ler em blocos com `chunksize` (ou um gerador linha a linha) e acumular a contagem, sem manter tudo em memória',
+   ok:true,
+   fb:'Isso. O processamento em blocos é o gerador aplicado ao pandas: cada pedaço é carregado, contabilizado e descartado. A memória usada fica proporcional ao bloco, não ao arquivo.'},
+  {t:'Aumentar a memória virtual do sistema operacional',
+   fb:'Você faria o sistema paginar para disco — funciona no limite e fica lentíssimo. Além disso, não escala: o próximo arquivo será maior.'},
+  {t:'Ler com `pd.read_csv` e depois filtrar com `df[df.valor > 1000]`',
+   fb:'É exatamente o que já falhou: o `read_csv` completo precisa alocar o arquivo inteiro antes de qualquer filtro. O filtro chega tarde demais.'},
+  {t:'Converter para Parquet primeiro e depois ler',
+   fb:'Parquet realmente reduz o volume e permite ler só as colunas necessárias — é uma boa otimização. Mas a conversão em si exige ler o arquivo, então você ainda precisa do processamento em blocos para chegar lá.'}
+ ],
+ reforco:'Quando o dado não cabe na memória, a resposta é sempre processar em fluxo: gerador em Python puro, `chunksize` no pandas, ou empurrar o filtro para a origem.'
+}});
+
+ESTUDO.add('ess-py', {
+id:'ess-py-7', ordem:7, titulo:'loc e iloc',
+secoes:[
+ {p:'Os dois selecionam partes de um DataFrame. `loc` trabalha com **rótulo** (o nome do índice e da coluna); `iloc` trabalha com **posição** (0, 1, 2...).'},
+ {t:'A diferença em código', codigo:
+`df = pd.DataFrame({"valor": [10, 20, 30]}, index=["a", "b", "c"])
+
+df.loc["a"]      # rótulo "a"        -> 10
+df.iloc[0]       # posição 0          -> 10
+
+df.loc["a":"c"]  # INCLUI o fim       -> a, b, c   (3 linhas)
+df.iloc[0:2]     # EXCLUI o fim       -> a, b      (2 linhas)`,
+  nota:'A assimetria do corte é a pegadinha: `loc` inclui o limite final porque trabalha com rótulos; `iloc` exclui, como todo fatiamento posicional do Python.'},
+ {t:'O uso mais frequente: filtrar e escolher colunas', codigo:
+`# máscara booleana + colunas nomeadas: sempre com loc
+df.loc[df["uf"] == "SP", ["cliente", "valor"]]
+
+# atribuição segura (evita SettingWithCopyWarning)
+df.loc[df["valor"] < 0, "valor"] = 0
+
+# ERRADO: encadear colchetes pode alterar uma cópia
+df[df["valor"] < 0]["valor"] = 0    # não altera o df original`,
+  nota:'O encadeamento é o erro mais comum do pandas: o pandas pode devolver uma cópia intermediária, e a atribuição se perde silenciosamente.'},
+ {dica:'Regra: se você está nomeando colunas ou usando condição, é `loc`. `iloc` fica para os casos posicionais de verdade — pegar as 5 primeiras linhas, percorrer por índice numérico.'}
+],
+caso:{t:'A correção que não pega',
+ p:'Um colega quer zerar valores negativos e escreveu `df[df["valor"] < 0]["valor"] = 0`. O pandas emite um aviso, o script termina sem erro, mas os valores negativos continuam lá.'},
+q:{
+ pergunta:'Por que a atribuição não teve efeito?',
+ ops:[
+  {t:'O encadeamento cria um objeto intermediário que pode ser uma cópia; a atribuição altera essa cópia e não o DataFrame — o correto é `df.loc[df["valor"] < 0, "valor"] = 0`',
+   ok:true,
+   fb:'Exato. É o famoso `SettingWithCopyWarning`. Com `loc`, a seleção de linha e coluna acontece em **uma única operação**, e o pandas sabe que precisa escrever no objeto original.'},
+  {t:'A comparação `< 0` não funciona com float; precisa de `lt(0)`',
+   fb:'A comparação funciona normalmente com float. E se o problema fosse esse, a máscara não selecionaria nada — mas o aviso do pandas indica que ele encontrou linhas e escreveu em outro lugar.'},
+  {t:'Faltou `inplace=True`',
+   fb:'`inplace` existe em métodos como `fillna` e `drop`, não em atribuição por indexação. Aqui a questão é onde a escrita foi parar.'},
+  {t:'É preciso reatribuir: `df = df[df["valor"] < 0]["valor"] = 0`',
+   fb:'Essa expressão não faria o pretendido — e ainda substituiria o DataFrame inteiro pelo resultado da atribuição. O caminho é a indexação única com `loc`.'}
+ ],
+ reforco:'Nunca encadeie colchetes para **atribuir**. Selecione linha e coluna de uma vez: `df.loc[condição, "coluna"] = valor`.'
+}});
+
+ESTUDO.add('ess-py', {
+id:'ess-py-8', ordem:8, titulo:'Valores nulos no pandas',
+secoes:[
+ {p:'Tratar nulo é decisão de **negócio** disfarçada de decisão técnica. Antes de escolher o método, responda: essa ausência significa zero, significa "não sei", ou significa que a linha não deveria existir?'},
+ {t:'Diagnosticar primeiro', codigo:
+`df.isna().sum()                    # nulos por coluna
+df.isna().mean().round(3)          # proporção por coluna
+df[df["valor"].isna()].head(20)    # olhe as linhas: há padrão?`,
+  nota:'Olhar as linhas nulas quase sempre revela a causa — uma origem específica, um período, um tipo de registro.'},
+ {t:'As opções', tabela:{cab:['Método','O que faz','Quando cabe'],linhas:[
+   ['`dropna()`','Remove linhas ou colunas','Ausência inviabiliza a linha'],
+   ['`fillna(0)`','Preenche com zero','Ausência realmente significa zero'],
+   ['`fillna(média)`','Preenche com estatística','Imputação declarada; distorce a variância'],
+   ['`ffill()` / `bfill()`','Propaga o vizinho','Série temporal com continuidade'],
+   ['`fillna(por grupo)`','Estatística do próprio grupo','Preserva o contexto'],
+   ['Manter NaN','Não faz nada','Agregações já ignoram nulo']
+ ]}},
+ {t:'Preenchimento por grupo — o mais usado em dados reais', codigo:
+`# média da própria loja, em vez da média global
+df["valor"] = df.groupby("loja")["valor"].transform(lambda s: s.fillna(s.mean()))
+
+# e marque o que foi imputado, sempre
+df["valor_imputado"] = df["valor"].isna()`},
+ {erro:'`fillna(0)` como reflexo. Se a ausência não significa zero, você distorce soma, média e todos os indicadores derivados — e ninguém percebe, porque o número continua plausível.'}
+],
+caso:{t:'A média que caiu 30%',
+ p:'Um relatório de ticket médio por loja despencou depois que alguém tratou os nulos da coluna de valor com `fillna(0)`. As lojas afetadas são justamente as que tinham mais registros sem valor preenchido.'},
+q:{
+ pergunta:'O que aconteceu, e qual seria o tratamento adequado?',
+ ops:[
+  {t:'Os nulos viraram vendas de R$ 0 e entraram na média, puxando-a para baixo; se a ausência significa "não informado", o correto é manter NaN (o `mean` já ignora) ou imputar por grupo, sempre marcando',
+   ok:true,
+   fb:'Exato. `mean()` ignora NaN, mas não ignora zero — zero é um valor legítimo que entra na conta. Ao preencher, você transformou "não sei" em "vendeu nada", que é uma afirmação bem diferente.'},
+  {t:'O problema é que `fillna` alterou o tipo da coluna',
+   fb:'O tipo continua numérico. A distorção não vem de tipo, vem do **significado**: zero é um valor, ausência não é.'},
+  {t:'Era melhor usar `dropna()` para remover essas linhas',
+   fb:'Pode ser adequado, dependendo do caso — mas também tem efeito colateral: você perde as outras colunas dessas linhas e reduz a base. A escolha depende do que a ausência significa no negócio.'},
+  {t:'A média está correta agora; antes é que estava inflada',
+   fb:'Isso só valeria se as vendas realmente tivessem sido zero. Como o enunciado descreve valor "não preenchido", tratá-lo como zero é uma suposição — e uma suposição não declarada.'}
+ ],
+ reforco:'Antes de preencher, pergunte o que a ausência significa. E sempre registre quantas linhas foram imputadas: número tratado sem rastro é número que ninguém consegue defender depois.'
+}});
+
+ESTUDO.add('ess-py', {
+id:'ess-py-9', ordem:9, titulo:'List comprehension',
+secoes:[
+ {p:'É a forma idiomática de construir uma lista a partir de outra sequência, em uma linha — substituindo o laço com `append`.'},
+ {t:'A tradução', codigo:
+`# laço tradicional
+resultado = []
+for v in valores:
+    if v > 0:
+        resultado.append(v * 2)
+
+# list comprehension: mesma coisa
+resultado = [v * 2 for v in valores if v > 0]
+#            ^^^^^  ^^^^^^^^^^^^^^  ^^^^^^^^
+#            saída     iteração       filtro`},
+ {t:'As variações', codigo:
+`[x**2 for x in range(10)]                    # lista
+{x**2 for x in range(10)}                    # set
+{k: v*2 for k, v in dic.items()}             # dicionário
+(x**2 for x in range(10))                    # gerador (sob demanda)
+
+# com if/else — repare que aqui o if vem ANTES do for
+["alto" if v > 100 else "baixo" for v in valores]
+
+# aninhada (use com moderação)
+[item for sub in listas for item in sub]     # achatar`,
+  nota:'A posição do `if` muda: como **filtro**, vai no fim; como **escolha de valor** (if/else), vai antes do `for`.'},
+ {atencao:'Comprehension com mais de um nível de aninhamento ou com condição longa fica ilegível. Quando não couber confortavelmente em uma linha, o laço explícito é a escolha melhor — legibilidade vale mais que concisão.'},
+ {dica:'Em pandas, comprehension não é o caminho: prefira operação vetorizada. `[x*2 for x in df["v"]]` percorre em Python; `df["v"] * 2` opera no array inteiro.'}
+],
+caso:{t:'Traduzindo o laço',
+ p:'Você quer, a partir de uma lista de dicionários de pedidos, uma lista com os ids apenas dos pedidos pagos acima de mil reais.'},
+q:{
+ pergunta:'Qual expressão faz isso corretamente?',
+ ops:[
+  {t:'`[p["id"] for p in pedidos if p["status"] == "pago" and p["valor"] > 1000]`',
+   ok:true,
+   fb:'Isso. A saída é `p["id"]`, a iteração percorre os pedidos e o filtro ao final elimina o que não interessa. As duas condições combinadas com `and` no mesmo `if` são a forma direta.'},
+  {t:'`[p["id"] if p["status"] == "pago" and p["valor"] > 1000 for p in pedidos]`',
+   fb:'Isso é erro de sintaxe. O `if` sem `else` antes do `for` não é permitido — nessa posição, o `if` só existe na forma ternária `A if cond else B`, que sempre produz um valor.'},
+  {t:'`[p for p in pedidos if p["status"] == "pago"]["id"]`',
+   fb:'A comprehension devolve uma **lista** de dicionários, e listas não aceitam indexação por string. Além disso, faltaria o filtro de valor.'},
+  {t:'`[p["id"] for p in pedidos].filter(lambda p: p["valor"] > 1000)`',
+   fb:'Listas em Python não têm método `.filter` — `filter()` é função embutida e se usa como `filter(func, iterável)`. E, nesse ponto, você já teria perdido o valor, que só existe no dicionário original.'}
+ ],
+ reforco:'Estrutura: `[saída for item in sequência if filtro]`. Filtro sem else vai no fim; escolha com if/else vai antes do `for`.'
+}});
+
+ESTUDO.add('ess-py', {
+id:'ess-py-10', ordem:10, titulo:'Iterável e iterador',
+secoes:[
+ {p:'**Iterável** é aquilo que pode ser percorrido — lista, tupla, dicionário, string, arquivo. **Iterador** é o objeto que faz o percurso, guardando onde parou e entregando o próximo item quando pedido.'},
+ {t:'A relação entre os dois', codigo:
+`lista = [1, 2, 3]        # iterável
+it = iter(lista)         # iterador criado a partir dele
+
+next(it)   # 1
+next(it)   # 2
+next(it)   # 3
+next(it)   # StopIteration — acabou
+
+# o for faz exatamente isso por baixo dos panos:
+# chama iter(), depois next() repetidamente, e para no StopIteration`},
+ {t:'A diferença que importa', tabela:{cab:['','Iterável','Iterador'],linhas:[
+   ['Exemplo','lista, dict, string','gerador, `iter(lista)`, `enumerate(...)`'],
+   ['Percorrer 2x','Sim','Não — esgota'],
+   ['Guarda posição','Não','Sim'],
+   ['Tem `len()`','Geralmente sim','Não'],
+   ['Consome memória','Toda a coleção','Só o estado atual']
+ ]}},
+ {t:'O erro que isso explica', codigo:
+`numeros = (x for x in range(5))    # gerador = iterador
+
+print(sum(numeros))    # 10
+print(sum(numeros))    # 0   <- esgotou na primeira passagem!
+
+print(list(zip(a, b))) # zip também é iterador: só percorre uma vez`,
+  nota:'Esse comportamento é a causa de "meu código funciona na primeira execução e devolve vazio na segunda".'},
+ {dica:'Se precisar percorrer duas vezes, materialize: `dados = list(gerador)`. Só faça isso sabendo que o conteúdo cabe na memória — se não couber, reconstrua o gerador.'}
+],
+caso:{t:'A segunda contagem que dá zero',
+ p:'Um script faz `linhas = (l for l in arquivo if l.strip())`, imprime `sum(1 for _ in linhas)` como total, e logo depois tenta `for l in linhas:` para processar. O laço não executa nenhuma vez.'},
+q:{
+ pergunta:'Por quê, e como corrigir mantendo a economia de memória?',
+ ops:[
+  {t:'O gerador foi esgotado na contagem; para manter a economia, refaça o gerador antes do laço (ou conte durante o processamento, em vez de antes)',
+   ok:true,
+   fb:'Exato, e a segunda alternativa é a melhor: contar **durante** o processamento evita percorrer o arquivo duas vezes. Se a contagem tiver mesmo que vir antes, recriar o gerador é o caminho — materializar em lista anularia o motivo de usar gerador.'},
+  {t:'Materializar com `linhas = list(linhas)` antes de contar',
+   fb:'Resolve o sintoma e devolve o problema original: se o arquivo é grande o bastante para justificar um gerador, carregá-lo inteiro na memória desfaz o propósito.'},
+  {t:'O arquivo foi fechado depois da contagem',
+   fb:'O enunciado não indica fechamento, e o sintoma seria outro — normalmente um erro de "I/O operation on closed file", não um laço que simplesmente não executa.'},
+  {t:'Falta chamar `iter(linhas)` antes do `for`',
+   fb:'O `for` já chama `iter()` internamente. E chamar `iter()` num iterador devolve ele mesmo, ainda esgotado — não reinicia nada.'}
+ ],
+ reforco:'Iterador só percorre uma vez. Se você precisa do dado duas vezes: recrie o gerador, materialize em lista (se couber), ou reorganize o código para fazer tudo em uma passagem.'
+}});
+
+</script>
+<script>/* js/content/essenciais-excel.js */
+/* ═══════════════════════════════════════════════════════════
+   DataLab OS · ESSENCIAIS — EXCEL
+   ═══════════════════════════════════════════════════════════ */
+
+MODULO.add('essenciais', {
+id:'ess-xl', num:3, mod:'ess-xl', nome:'Excel essencial',
+resumo:'Procura de valores, tabela dinâmica, Power Query e as fórmulas que resolvem 90% do dia.',
+min:35,
+consolidado:[
+ 'PROCX substitui PROCV sem as limitações; ÍNDICE+CORRESP é a versão clássica equivalente.',
+ 'Tabela dinâmica agrega sem fórmula; Power Query trata e transforma antes.',
+ 'CONT.SE tem um critério; CONT.SES tem vários — o mesmo vale para SOMASE/SOMASES.',
+ '`$` trava a referência ao arrastar: é o que faz uma fórmula funcionar em toda a coluna.',
+ 'Remover duplicatas apaga em definitivo; sempre trabalhe em cópia.'
+]});
+
+ESTUDO.add('ess-xl', {
+id:'ess-xl-1', ordem:1, titulo:'PROCV, PROCX e ÍNDICE+CORRESP',
+secoes:[
+ {p:'As três resolvem o mesmo problema — buscar um valor em outra tabela — com limitações bem diferentes. Saber por que o PROCV falha é o que impede horas de retrabalho.'},
+ {t:'As limitações do PROCV', codigo:
+`=PROCV(A2; Clientes!A:D; 3; FALSO)
+        ^     ^          ^    ^
+        |     |          |    correspondência exata (nunca esqueça o FALSO)
+        |     |          coluna 3 da matriz — quebra se inserirem coluna
+        |     matriz: a chave TEM que estar na primeira coluna
+        valor procurado`,
+  nota:'Duas fragilidades: só procura da esquerda para a direita, e o número da coluna é posicional — inserir uma coluna no meio quebra todas as fórmulas silenciosamente.'},
+ {t:'PROCX resolve as duas', codigo:
+`=PROCX(A2; Clientes[CNPJ]; Clientes[Cidade]; "não encontrado")
+        ^    ^                ^                ^
+        |    onde procurar    o que retornar   valor se não achar
+        o que procurar
+
+' procura para a esquerda? sem problema:
+=PROCX(A2; Clientes[Cidade]; Clientes[CNPJ])`,
+  nota:'Correspondência exata é o **padrão** no PROCX, e o tratamento do "não encontrado" já vem embutido — sem precisar de SEERRO em volta.'},
+ {t:'ÍNDICE+CORRESP: a solução clássica', codigo:
+`=ÍNDICE(Clientes[Cidade]; CORRESP(A2; Clientes[CNPJ]; 0))
+         ^                 ^
+         coluna a retornar  posição da chave (0 = exata)`,
+  nota:'CORRESP acha a **posição**; ÍNDICE devolve o valor daquela posição. Funciona em qualquer versão do Excel, inclusive antigas onde o PROCX não existe.'},
+ {t:'Qual usar', tabela:{cab:['Situação','Escolha'],linhas:[
+   ['Excel 365 / 2021','PROCX'],
+   ['Versão antiga da empresa','ÍNDICE+CORRESP'],
+   ['Chave à direita do retorno','PROCX ou ÍNDICE+CORRESP'],
+   ['Planilha herdada que já usa PROCV','Mantenha, mas trave a coluna com CORRESP']
+ ]}},
+ {erro:'Esquecer o `FALSO` no PROCV. Sem ele, o padrão é correspondência **aproximada**, que devolve o valor mais próximo abaixo — resultado errado sem nenhum aviso de erro.'}
+],
+caso:{t:'A planilha que quebrou depois da reunião',
+ p:'Uma planilha de comissões usa `=PROCV(A2;Vendas!A:F;5;FALSO)`. Alguém inseriu uma coluna nova entre a C e a D. Ninguém viu erro na tela, mas as comissões saíram todas trocadas.'},
+q:{
+ pergunta:'Por que não apareceu erro, e qual solução evita a recorrência?',
+ ops:[
+  {t:'O índice 5 continua válido — só passou a apontar para outra coluna. PROCX com referência nomeada (ou ÍNDICE+CORRESP) elimina o índice posicional',
+   ok:true,
+   fb:'Exato. O PROCV não sabe o que é a "coluna 5", ele só conta posições. Com a inserção, a quinta coluna passou a ser outra, e a fórmula continua sintaticamente perfeita devolvendo o dado errado. Referenciar a coluna pelo **nome** remove essa fragilidade.'},
+  {t:'O erro apareceria se a matriz usasse referência absoluta com `$`',
+   fb:'O `$` trava a referência ao **arrastar** a fórmula, o que é outro problema. Ele não protege contra mudança de posição das colunas dentro da matriz.'},
+  {t:'Faltou o FALSO no final da fórmula',
+   fb:'O FALSO está presente na fórmula do enunciado — a correspondência é exata. O defeito está no número da coluna, não no tipo de correspondência.'},
+  {t:'É preciso recalcular a planilha com F9',
+   fb:'O Excel já recalculou: por isso os valores mudaram. Recalcular de novo produz o mesmo resultado errado, porque a fórmula está apontando para o lugar errado.'}
+ ],
+ reforco:'Índice numérico de coluna é dívida técnica em planilha. Use PROCX com colunas nomeadas ou ÍNDICE+CORRESP — assim, inserir coluna deixa de quebrar nada.'
+}});
+
+ESTUDO.add('ess-xl', {
+id:'ess-xl-2', ordem:2, titulo:'Tabela dinâmica',
+secoes:[
+ {p:'Tabela dinâmica agrega dados sem escrever fórmula. Você arrasta campos para quatro áreas e ela resume: é o GROUP BY do Excel, com interface.'},
+ {t:'As quatro áreas', tabela:{cab:['Área','O que faz','Equivale em SQL a'],linhas:[
+   ['Linhas','Quebra vertical','GROUP BY'],
+   ['Colunas','Quebra horizontal','GROUP BY + PIVOT'],
+   ['Valores','O número agregado','SUM / COUNT / AVG'],
+   ['Filtros','Recorte do conjunto','WHERE']
+ ]}},
+ {t:'O que a origem precisa ter', passos:[
+  'Uma linha de cabeçalho, sem células mescladas.',
+  'Uma linha por registro — nada de subtotais no meio dos dados.',
+  'Sem linhas ou colunas totalmente vazias no meio.',
+  'Tipos consistentes: data como data, número como número.',
+  'De preferência, formatada como **Tabela** (Ctrl+T) — assim a dinâmica cresce junto com os dados.'
+ ]},
+ {t:'O detalhe que quase todo mundo esquece', p:'A tabela dinâmica trabalha sobre um **cache** dos dados. Alterar a origem não muda o resultado até você atualizar (botão Atualizar, ou Alt+F5). É a mesma lógica do refresh de um dataset: o que você vê é uma foto, não o dado ao vivo.'},
+ {dica:'Se a dinâmica não estiver somando um campo numérico e sim contando, quase sempre há texto disfarçado de número na coluna — o Excel muda a agregação padrão para Contagem quando encontra qualquer valor não numérico.'}
+],
+caso:{t:'A dinâmica que conta em vez de somar',
+ p:'Você arrasta a coluna Valor para a área de Valores esperando a soma, e o Excel mostra "Contagem de Valor". Trocar manualmente para Soma dá um total muito menor que o esperado.'},
+q:{
+ pergunta:'Qual é a causa provável?',
+ ops:[
+  {t:'Parte dos valores está como texto — o Excel escolhe Contagem quando a coluna não é totalmente numérica, e a soma ignora as células de texto',
+   ok:true,
+   fb:'Exato, e os dois sintomas se explicam pela mesma causa. Valores importados de sistema costumam vir como texto (com espaço, vírgula decimal ou apóstrofo invisível). Eles não somam e ainda mudam a agregação padrão.'},
+  {t:'A tabela dinâmica está desatualizada e precisa de refresh',
+   fb:'Refresh resolveria dado faltando, não a escolha da agregação. E o total menor persistiria depois de atualizar, porque o texto continua não somando.'},
+  {t:'Faltou definir a coluna como campo calculado',
+   fb:'Campo calculado serve para criar métricas derivadas (margem, ticket). Somar uma coluna existente não precisa disso.'},
+  {t:'O intervalo de origem está pequeno demais',
+   fb:'É uma hipótese válida para total menor que o esperado — vale checar. Mas ela não explica a agregação ter vindo como Contagem, que é a pista específica de coluna não numérica.'}
+ ],
+ reforco:'Antes de montar a dinâmica, verifique os tipos. O sinal mais rápido: números alinham à direita, texto alinha à esquerda por padrão. Corrija na origem ou no Power Query, não célula a célula.'
+}});
+
+ESTUDO.add('ess-xl', {
+id:'ess-xl-3', ordem:3, titulo:'Power Query',
+secoes:[
+ {p:'Power Query é a camada de ETL dentro do Excel (e do Power BI). Ele conecta na origem, aplica transformações **gravadas em etapas** e devolve o resultado tratado. A diferença central para fazer na mão: as etapas ficam salvas e se repetem a cada atualização.'},
+ {t:'O ganho real', tabela:{cab:['Na mão','Com Power Query'],linhas:[
+   ['Refaz tudo todo mês','Atualiza com um clique'],
+   ['Ninguém sabe o que foi feito','Etapas nomeadas e visíveis'],
+   ['Erro humano a cada rodada','Mesma transformação sempre'],
+   ['Não escala além do limite de linhas','Processa e devolve só o resultado']
+ ]}},
+ {t:'As transformações que resolvem quase tudo', passos:[
+  '**Remover colunas** que ninguém usa — reduz volume desde o início.',
+  '**Alterar tipo** com o local correto (vírgula decimal brasileira).',
+  '**Substituir valores** e aparar espaços (Trim, Clean).',
+  '**Dividir coluna** por delimitador.',
+  '**Não Dinamizar Colunas** (unpivot) — transforma meses em colunas numa coluna de mês; é a transformação que mais salva relatório mal exportado.',
+  '**Mesclar** (join) e **Acrescentar** (union) consultas.',
+  '**Agrupar por** — o GROUP BY antes de trazer para a planilha.'
+ ]},
+ {t:'A ordem importa', p:'Filtre e remova colunas **no começo** da sequência. Cada etapa posterior trabalha sobre menos dado, e em conexões com banco isso pode ser enviado para a origem processar (query folding), em vez de trazer tudo e filtrar aqui.'},
+ {atencao:'Power Query **transforma** o dado na carga; a tabela dinâmica **resume** o que já está lá. Não são concorrentes: o fluxo saudável é Power Query para tratar, depois dinâmica ou fórmulas para analisar.'}
+],
+caso:{t:'O relatório de doze colunas de mês',
+ p:'O sistema exporta uma planilha com uma coluna por mês: Jan, Fev, Mar... Dez. Você precisa de uma tabela com uma linha por produto e mês para montar a análise, e esse arquivo chega todo mês.'},
+q:{
+ pergunta:'Qual é o caminho correto?',
+ ops:[
+  {t:'Power Query com "Não Dinamizar Colunas" nas colunas de mês — vira uma linha por produto e mês, e a transformação se repete a cada atualização',
+   ok:true,
+   fb:'Isso. O unpivot é exatamente a transformação para esse formato: converte colunas em linhas, criando um par atributo/valor. E como fica gravado como etapa, o arquivo do mês seguinte passa pelo mesmo tratamento sem retrabalho.'},
+  {t:'Copiar e colar transposto, montando a estrutura manualmente',
+   fb:'Resolve uma vez e você repete todo mês, com risco de erro a cada rodada. É exatamente o trabalho que o Power Query existe para eliminar.'},
+  {t:'Criar doze fórmulas PROCV, uma para cada mês',
+   fb:'Multiplica a complexidade e continua com o formato errado: você teria o dado espalhado em colunas, que é justamente o que impede a análise por período.'},
+  {t:'Fazer a tabela dinâmica direto sobre as doze colunas',
+   fb:'A dinâmica precisaria de doze campos de valor separados, e você não conseguiria filtrar ou eixar por "mês" — porque mês não existe como coluna, e sim como estrutura.'}
+ ],
+ reforco:'Dado em formato "largo" (uma coluna por período) precisa virar "longo" (uma coluna de período) antes de qualquer análise. No Power Query isso é o Unpivot; é a mesma ideia de grão que vale em modelagem dimensional.'
+}});
+
+ESTUDO.add('ess-xl', {
+id:'ess-xl-4', ordem:4, titulo:'CONT.SE e CONT.SES',
+secoes:[
+ {p:'As duas contam células que atendem a critério. A diferença é a quantidade de condições: **CONT.SE aceita uma; CONT.SES aceita várias**, combinadas com E (todas precisam ser verdadeiras).'},
+ {t:'A sintaxe', codigo:
+`' um critério
+=CONT.SE(C:C; "pago")
+
+' vários critérios (E entre eles)
+=CONT.SES(C:C; "pago"; D:D; ">1000"; B:B; "SP")
+'         ^^^  ^^^^^^  ^^^  ^^^^^^^
+'         intervalo/critério, aos pares
+
+' com referência de célula no critério
+=CONT.SES(C:C; $G$1; D:D; ">" & $G$2)`,
+  nota:'Operadores vão **dentro de aspas**: `">1000"`. Ao combinar com célula, concatene: `">" & G2`.'},
+ {t:'Os critérios que dão dúvida', tabela:{cab:['Critério','Escreve-se'],linhas:[
+   ['Igual a texto','`"pago"`'],
+   ['Maior que número','`">1000"`'],
+   ['Diferente de','`"<>cancelado"`'],
+   ['Contém texto','`"*erro*"`'],
+   ['Célula vazia','`""`'],
+   ['Célula não vazia','`"<>"`'],
+   ['Data a partir de','`">=" & DATA(2026;1;1)`']
+ ]}},
+ {atencao:'CONT.SES combina critérios com **E**, nunca com OU. Para "SP ou RJ", some dois CONT.SES ou use SOMARPRODUTO.'},
+ {dica:'Prefira `C:C` (coluna inteira) apenas em planilhas pequenas. Em arquivos grandes, referencie a Tabela (`Vendas[Status]`) — é mais rápido e cresce sozinho com os dados.'}
+],
+caso:{t:'O contador que devolve zero',
+ p:'A fórmula `=CONT.SES(Status; "pago"; Valor; ">1000"; UF; "SP"; UF; "RJ")` deveria contar pedidos pagos acima de mil reais em São Paulo ou Rio de Janeiro. Ela devolve zero.'},
+q:{
+ pergunta:'Por que zero, e qual é a correção?',
+ ops:[
+  {t:'CONT.SES exige que **todos** os critérios sejam verdadeiros: nenhuma linha tem UF igual a SP e a RJ ao mesmo tempo. A correção é somar dois CONT.SES, um por UF',
+   ok:true,
+   fb:'Exato. Ao repetir o mesmo intervalo com valores diferentes, você pediu uma condição impossível. A forma direta é `=CONT.SES(...;"SP") + CONT.SES(...;"RJ")` — ou SOMARPRODUTO, se as condições ficarem numerosas.'},
+  {t:'O intervalo UF foi repetido e o Excel ignora a segunda ocorrência',
+   fb:'O Excel não ignora: ele aplica as duas condições ao mesmo intervalo, exigindo ambas. É justamente por aplicar que o resultado é zero.'},
+  {t:'Falta colocar aspas no critério numérico',
+   fb:'O `">1000"` já está com aspas na fórmula, que é o correto. O problema está na combinação impossível de UF.'},
+  {t:'Os intervalos precisam ter o mesmo tamanho',
+   fb:'Precisam mesmo, e essa é uma causa comum de erro — mas produziria `#VALOR!`, não zero. Zero indica que a condição foi avaliada e nenhuma linha atendeu.'}
+ ],
+ reforco:'CONT.SES e SOMASES combinam critérios com **E**. Para OU no mesmo campo, some as parcelas ou use SOMARPRODUTO, que aceita lógica booleana livre.'
+}});
+
+ESTUDO.add('ess-xl', {
+id:'ess-xl-5', ordem:5, titulo:'SOMASE e SOMASES',
+secoes:[
+ {p:'Mesma lógica do CONT.SE/CONT.SES, com uma diferença de sintaxe que confunde muita gente: **a ordem dos argumentos é invertida entre as duas**.'},
+ {t:'A pegadinha da ordem', codigo:
+`' SOMASE: o intervalo a somar vem por ÚLTIMO
+=SOMASE(UF; "SP"; Valor)
+'        ^^^^^^^^^  ^^^^^
+'        critério    soma
+
+' SOMASES: o intervalo a somar vem PRIMEIRO
+=SOMASES(Valor; UF; "SP"; Status; "pago")
+'         ^^^^^  ^^^^^^^^^^^^^^^^^^^^^^^
+'         soma    critérios (aos pares)`,
+  nota:'É a inversão que mais gera erro. Regra de memória: o SES começa pela **soma** e depois lista os critérios — como se dissesse "some isto, onde tal e tal".'},
+ {t:'Vale para a família toda', tabela:{cab:['Função','O que faz'],linhas:[
+   ['SOMASES','Soma com vários critérios'],
+   ['CONT.SES','Conta com vários critérios'],
+   ['MÉDIASES','Média com vários critérios'],
+   ['MÁXIMOSES / MÍNIMOSES','Maior e menor com critérios'],
+   ['SOMARPRODUTO','Qualquer lógica, inclusive OU e cálculo linha a linha']
+ ]}},
+ {dica:'Quando a lógica passar de três critérios ou exigir OU, considere levar a agregação para uma tabela dinâmica ou para o Power Query. Fórmula complexa demais é difícil de auditar e ninguém confere.'}
+],
+caso:{t:'O total que veio errado',
+ p:'Um analista escreveu `=SOMASES(UF; "SP"; Valor)` esperando somar os valores de São Paulo. O Excel aceitou e devolveu um número, mas ele não corresponde ao esperado.'},
+q:{
+ pergunta:'O que essa fórmula está calculando de fato?',
+ ops:[
+  {t:'Ela soma o intervalo UF onde Valor é igual a "SP" — argumentos invertidos: no SOMASES, o intervalo de soma vem primeiro',
+   ok:true,
+   fb:'Isso. O Excel leu `UF` como o intervalo a somar e o par `"SP"; Valor` como critério, o que quase nunca faz sentido — mas é sintaticamente válido, então não há erro na tela. A forma correta é `=SOMASES(Valor; UF; "SP")`.'},
+  {t:'A fórmula está correta; o problema é o formato dos valores',
+   fb:'A ordem dos argumentos está mesmo invertida em relação ao SOMASES. Formato pode causar outros problemas, mas aqui há um erro estrutural antes disso.'},
+  {t:'Faltou um terceiro par de critério',
+   fb:'SOMASES aceita um único par de critérios sem problema. A questão não é quantidade, é qual argumento ocupa a primeira posição.'},
+  {t:'SOMASES não aceita critério de texto',
+   fb:'Aceita normalmente. Texto entre aspas é o critério mais comum nessa função.'}
+ ],
+ reforco:'`SOMASE(critério...; soma)` versus `SOMASES(soma; critério...)`. Quando a fórmula devolve número estranho sem dar erro, confira a posição do intervalo de soma antes de qualquer outra coisa.'
+}});
+
+ESTUDO.add('ess-xl', {
+id:'ess-xl-6', ordem:6, titulo:'Formatação condicional',
+secoes:[
+ {p:'Formatação condicional muda a **aparência** da célula conforme uma regra. Ela não altera valor nem cria dado: é comunicação visual, e por isso vale a disciplina de usá-la com parcimônia.'},
+ {t:'Os tipos', tabela:{cab:['Tipo','Serve para'],linhas:[
+   ['Regras de valor','Destacar acima/abaixo de um limite'],
+   ['Escala de cores','Ver a distribuição de um intervalo'],
+   ['Barras de dados','Comparar magnitude dentro da coluna'],
+   ['Conjunto de ícones','Sinalizar status (semáforo)'],
+   ['Fórmula personalizada','Qualquer regra, inclusive olhando outras colunas']
+ ]}},
+ {t:'A opção que resolve os casos reais: fórmula', codigo:
+`' destacar a LINHA inteira quando o status for atrasado
+' (selecione A2:F100 e use "Usar uma fórmula")
+=$C2="atrasado"
+
+' o $ trava a COLUNA C, e a linha 2 é relativa:
+' assim a regra acompanha cada linha do intervalo`,
+  nota:'Esse `$` na coluna e livre na linha é o segredo de destacar linha inteira. Sem ele, a regra só pinta a célula analisada.'},
+ {atencao:'Formatação condicional aplicada em coluna inteira, muitas regras sobrepostas e intervalos duplicados deixam a planilha lenta. Em Gerenciar Regras, é comum encontrar dezenas de regras redundantes criadas por cópia e cola.'},
+ {dica:'Escolha uma cor por significado e mantenha em toda a pasta: vermelho só para problema, verde só para meta atingida. Cor sem semântica consistente vira ruído.'}
+],
+caso:{t:'A regra que pinta só uma célula',
+ p:'Você quer que a linha inteira fique vermelha quando a coluna Status (coluna C) for "atrasado". Criou a regra com a fórmula `=C2="atrasado"` aplicada a A2:F100, mas só a coluna C ficou pintada corretamente — as outras pintam fora de hora.'},
+q:{
+ pergunta:'O que corrigir na fórmula?',
+ ops:[
+  {t:'Travar a coluna com `$`: `=$C2="atrasado"` — assim toda célula da linha consulta a coluna C, e não a coluna dela mesma',
+   ok:true,
+   fb:'Exato. Sem o `$`, a referência é relativa nas duas direções: ao aplicar em A2 a regra olha C2, mas em D2 ela desloca e passa a olhar F2. Travar a coluna e deixar a linha livre é o padrão para destacar linha inteira.'},
+  {t:'Travar tudo: `=$C$2="atrasado"`',
+   fb:'Aí a regra inteira olharia sempre a célula C2 — todas as 99 linhas seriam pintadas ou nenhuma, conforme o status da primeira. A linha precisa continuar relativa.'},
+  {t:'Criar uma regra separada para cada coluna',
+   fb:'Funciona e multiplica a manutenção por seis. Uma regra com a referência correta cobre o intervalo inteiro.'},
+  {t:'Usar formatação de tabela em vez de condicional',
+   fb:'Estilo de tabela aplica formatação fixa (linhas alternadas), não condicional. Ele não reage ao conteúdo da célula.'}
+ ],
+ reforco:'Em fórmula de formatação condicional, escreva a regra pensando na **primeira célula do intervalo**: o Excel a desloca para as demais. Trave com `$` o que não deve se deslocar.'
+}});
+
+ESTUDO.add('ess-xl', {
+id:'ess-xl-7', ordem:7, titulo:'Referência relativa, absoluta e mista',
+secoes:[
+ {p:'É o conceito que faz uma fórmula funcionar (ou quebrar) ao ser arrastada. O `$` congela a parte da referência que ele antecede.'},
+ {t:'Os quatro modos', tabela:{cab:['Escrita','Ao arrastar','Nome'],linhas:[
+   ['`A1`','Coluna e linha mudam','Relativa'],
+   ['`$A$1`','Nada muda','Absoluta'],
+   ['`$A1`','Coluna fixa, linha muda','Mista'],
+   ['`A$1`','Linha fixa, coluna muda','Mista']
+ ]}},
+ {t:'O caso clássico', codigo:
+`' Coluna B tem valores; B1 tem a alíquota de imposto.
+
+=B2*$B$1     ' certo: a alíquota fica travada ao arrastar
+=B2*B1       ' errado: ao arrastar vira B3*B2, B4*B3...`,
+  nota:'O atalho **F4** alterna entre os quatro modos com o cursor sobre a referência — é o atalho que mais economiza tempo em planilha.'},
+ {t:'A referência mista na tabela de duas entradas', codigo:
+`'        B        C        D
+' 1              10%      20%      <- percentuais na linha 1
+' 2   1000    =$A2*B$1  =$A2*C$1
+' 3   2000    =$A2*B$1  ...
+'
+' $A2 -> coluna A travada, linha acompanha
+' B$1 -> linha 1 travada, coluna acompanha`,
+  nota:'Com essa combinação, você escreve **uma** fórmula e arrasta para a matriz inteira. É o uso que justifica entender referência mista.'},
+ {dica:'Trabalhando com Tabelas (Ctrl+T), a referência estruturada (`Vendas[@Valor]`) resolve boa parte disso sozinha e é mais legível que letra e número.'}
+],
+caso:{t:'A coluna de comissão errada a partir da segunda linha',
+ p:'A célula C2 tem `=B2*E1`, onde E1 guarda o percentual de comissão. O valor de C2 está certo, mas ao arrastar para baixo todas as demais linhas ficam zeradas.'},
+q:{
+ pergunta:'Por quê?',
+ ops:[
+  {t:'`E1` é relativa: ao arrastar, vira E2, E3... que estão vazias — a correção é `$E$1`',
+   ok:true,
+   fb:'Isso, e a evidência está no padrão do erro: a primeira linha certa e todas as seguintes zeradas. Multiplicar por célula vazia dá zero. Travar com `$E$1` mantém a referência no percentual.'},
+  {t:'A coluna B precisa ser travada com `$B2`',
+   fb:'B precisa justamente **acompanhar** a linha: cada comissão usa o valor da sua própria linha. Travar B quebraria o cálculo de outro jeito.'},
+  {t:'O formato de E1 está como texto',
+   fb:'Se fosse texto, a primeira linha também falharia — provavelmente com `#VALOR!`. Como C2 está correta, E1 é numérica.'},
+  {t:'Falta usar SEERRO em volta da fórmula',
+   fb:'SEERRO esconde mensagem de erro; aqui não há erro, há resultado zero. Envolver em SEERRO mascararia o problema sem corrigi-lo.'}
+ ],
+ reforco:'Antes de arrastar, pergunte de cada referência: "essa deve acompanhar ou ficar parada?" O que fica parado leva `$`. Use F4 para alternar rapidamente.'
+}});
+
+ESTUDO.add('ess-xl', {
+id:'ess-xl-8', ordem:8, titulo:'Remover duplicatas',
+secoes:[
+ {p:'O Excel tem o botão em Dados → Remover Duplicatas. Ele é rápido, direto e **irreversível** depois de salvar — o que exige um cuidado prévio.'},
+ {t:'O passo que quase todo mundo pula', p:'Antes de remover, **conte**. Você precisa saber quantas linhas vai perder e, principalmente, por qual chave o duplicado se define. O botão pergunta quais colunas considerar, e essa escolha muda tudo.'},
+ {codigo:
+`' quantas vezes cada pedido aparece
+=CONT.SE(A:A; A2)
+
+' marcar apenas a primeira ocorrência
+=SE(CONT.SE($A$2:A2; A2)>1; "duplicado"; "primeiro")
+
+' contar duplicados sem remover
+=SOMARPRODUTO((CONT.SE(A2:A1000;A2:A1000)>1)*1)`,
+  nota:'A segunda fórmula usa intervalo que cresce (`$A$2:A2`) — ela conta quantas vezes o valor apareceu **até aquela linha**, o que identifica a primeira ocorrência.'},
+ {t:'As alternativas', tabela:{cab:['Ferramenta','Comportamento'],linhas:[
+   ['Remover Duplicatas','Apaga no lugar, definitivo'],
+   ['Filtro Avançado','Copia os únicos para outro local'],
+   ['`ÚNICO()` (365)','Fórmula dinâmica, origem intacta'],
+   ['Power Query','Etapa gravada, repetível na atualização'],
+   ['Tabela dinâmica','Agrupa sem apagar nada']
+ ]}},
+ {atencao:'Remover Duplicatas considera apenas as colunas que você marcar. Se marcar todas e houver um id técnico ou timestamp diferente entre as cópias, ele não remove nada — e você conclui que não havia duplicidade.'}
+],
+caso:{t:'A base que ficou menor do que devia',
+ p:'Um analista selecionou a tabela inteira, clicou em Remover Duplicatas com todas as colunas marcadas, e o Excel avisou que removeu 4.200 linhas. Depois ele percebeu que precisava daquelas linhas: eram pedidos legítimos do mesmo cliente, com valores iguais em dias diferentes — mas a coluna de data não estava selecionada.'},
+q:{
+ pergunta:'Qual é a lição de processo aqui?',
+ ops:[
+  {t:'Duplicidade se define pela chave de negócio, e a remoção deve ser feita em cópia — ou com ÚNICO/Power Query, que preservam a origem',
+   ok:true,
+   fb:'Exato, nos dois pontos. A chave errada transformou registros distintos em "duplicados", e a ação direta na tabela original não deixou volta. Trabalhar em cópia ou com ferramenta não destrutiva teria custado dez segundos a mais.'},
+  {t:'O erro foi não salvar antes de remover',
+   fb:'Salvar antes ajuda a voltar, mas trata o sintoma. A causa é a definição errada de duplicidade — que produziria o mesmo estrago mesmo com backup, só que reversível.'},
+  {t:'Remover Duplicatas não deveria ser usado nunca',
+   fb:'É uma ferramenta legítima quando a chave está clara e você trabalha em cópia. O problema não é a ferramenta, é o uso sem definir a chave.'},
+  {t:'Faltou ordenar a tabela antes',
+   fb:'Ordenação não influencia o resultado do Remover Duplicatas — ele compara os valores das colunas marcadas, independentemente da ordem.'}
+ ],
+ reforco:'Roteiro: (1) defina a chave de negócio; (2) conte os duplicados antes; (3) trabalhe em cópia ou use ferramenta não destrutiva; (4) confira o total de linhas depois.'
+}});
+
+ESTUDO.add('ess-xl', {
+id:'ess-xl-9', ordem:9, titulo:'Montar um dashboard no Excel',
+secoes:[
+ {p:'Dashboard no Excel funciona bem quando você separa as camadas. O erro mais comum é misturar dado bruto, cálculo e visualização na mesma aba — o que torna qualquer manutenção arriscada.'},
+ {t:'A estrutura em três camadas', passos:[
+  '**Dados** — abas de origem, idealmente carregadas por Power Query. Ninguém edita aqui.',
+  '**Cálculo** — tabelas dinâmicas e fórmulas de apoio, em abas separadas e ocultas.',
+  '**Visual** — a aba do dashboard, só com gráficos, indicadores e segmentações.'
+ ]},
+ {t:'O que conecta tudo', tabela:{cab:['Recurso','Papel'],linhas:[
+   ['Segmentação de Dados','Filtro visual clicável'],
+   ['Linha do Tempo','Filtro de período'],
+   ['Conexões de Relatório','Faz uma segmentação controlar várias dinâmicas'],
+   ['Gráfico Dinâmico','Gráfico ligado à dinâmica'],
+   ['Câmera / Imagem vinculada','Trazer um bloco de outra aba para o layout']
+ ]}},
+ {t:'As decisões de layout que mais importam', passos:[
+  'Indicadores principais no topo, com comparação (vs meta, vs mês anterior).',
+  'Um gráfico por pergunta — se você não consegue dizer que pergunta ele responde, tire.',
+  'Ordenar barras por valor, não por ordem alfabética.',
+  'Título que afirma a conclusão, não que nomeia o eixo.',
+  'Desligar linhas de grade da planilha para o visual respirar.'
+ ]},
+ {atencao:'O passo que separa o dashboard confiável do improvisado: uma **Segmentação de Dados conectada a todas as dinâmicas** (botão Conexões de Relatório). Sem isso, o usuário filtra um gráfico e os outros continuam mostrando outro recorte — e ninguém percebe.'}
+],
+caso:{t:'Os gráficos que discordam entre si',
+ p:'Você montou quatro gráficos dinâmicos no dashboard e adicionou uma segmentação de Região. Ao clicar em "Sul", só o primeiro gráfico muda. Os outros três continuam mostrando o Brasil inteiro, sem nenhum aviso.'},
+q:{
+ pergunta:'Qual é a causa e a correção?',
+ ops:[
+  {t:'A segmentação está conectada apenas à primeira dinâmica; é preciso vinculá-la às demais em Conexões de Relatório',
+   ok:true,
+   fb:'Exato, e repare na gravidade do sintoma: nada quebra e nada avisa. O usuário vê quatro números lado a lado achando que são o mesmo recorte. É o tipo de falha silenciosa que destrói a confiança no relatório quando alguém descobre.'},
+  {t:'Cada gráfico precisa da própria segmentação',
+   fb:'Isso funcionaria tecnicamente e criaria quatro filtros na tela, que o usuário teria de manter sincronizados manualmente — reintroduzindo o mesmo risco por outro caminho.'},
+  {t:'Os gráficos precisam usar a mesma tabela dinâmica',
+   fb:'Não é necessário: dinâmicas diferentes podem compartilhar uma segmentação, desde que estejam conectadas a ela. É exatamente para isso que existe o Conexões de Relatório.'},
+  {t:'Falta atualizar os gráficos com F9',
+   fb:'F9 recalcula fórmulas; a segmentação atua imediatamente sobre as dinâmicas conectadas. O problema é de conexão, não de recálculo.'}
+ ],
+ reforco:'Ao terminar um dashboard, teste clicando em cada segmentação e conferindo se **todos** os visuais reagem. É a verificação de trinta segundos que evita reunião constrangedora.'
+}});
+
+ESTUDO.add('ess-xl', {
+id:'ess-xl-10', ordem:10, titulo:'As fórmulas do dia a dia',
+secoes:[
+ {p:'Não são muitas. Um analista resolve a maior parte do trabalho com cerca de vinte fórmulas — e o ganho está em conhecê-las bem, não em decorar duzentas.'},
+ {t:'Busca e referência', codigo:
+`PROCX(proc; onde; retorna; se_nao_achar)
+ÍNDICE(coluna; CORRESP(proc; chave; 0))
+DESLOC / INDIRETO         ' intervalos dinâmicos (use com parcimônia)`},
+ {t:'Agregação com critério', codigo:
+`SOMASES(soma; crit_int; crit; ...)
+CONT.SES(crit_int; crit; ...)
+MÉDIASES / MÁXIMOSES / MÍNIMOSES
+SOMARPRODUTO((A:A="SP")*(B:B>1000)*C:C)   ' lógica livre, inclusive OU`},
+ {t:'Texto', codigo:
+`ARRUMAR(texto)               ' remove espaços extras
+CONCAT / UNIRTEXTO(sep; ...)
+ESQUERDA / DIREITA / EXT.TEXTO
+LOCALIZAR / PROCURAR
+SUBSTITUIR / MUDAR
+TEXTO(valor; "0,00")         ' formata como texto`},
+ {t:'Data', codigo:
+`HOJE() / AGORA()
+ANO / MÊS / DIA
+DATADIF(inicio; fim; "m")    ' diferença em meses
+FIMMÊS(data; 0)              ' último dia do mês
+DIATRABALHOTOTAL(ini; fim; feriados)`},
+ {t:'Lógica e tratamento de erro', codigo:
+`SE(cond; verdadeiro; falso)
+SES(cond1; val1; cond2; val2; ...)      ' evita SE aninhado
+E / OU / NÃO
+SEERRO(formula; "")          ' cuidado: esconde o erro`},
+ {erro:'`SEERRO` em volta de tudo por reflexo. Ele transforma qualquer defeito em célula vazia — inclusive os que você precisava enxergar. Use quando o erro é **esperado** (chave não encontrada), não para calar a planilha.'},
+ {dica:'Fórmula que você não consegue ler em voz alta está grande demais. Quebre em colunas auxiliares (podem ser ocultadas) ou leve o cálculo para o Power Query.'}
+],
+caso:{t:'A planilha com a fórmula de 400 caracteres',
+ p:'Você herda uma planilha com uma única fórmula gigante: PROCVs aninhados dentro de SEs, tudo envolvido em SEERRO. O resultado está errado em algumas linhas e ninguém consegue dizer onde.'},
+q:{
+ pergunta:'Qual é o primeiro movimento?',
+ ops:[
+  {t:'Quebrar em colunas auxiliares, uma etapa por coluna, e conferir cada etapa até achar onde o valor diverge — o SEERRO provavelmente está escondendo a pista',
+   ok:true,
+   fb:'Exato, e a observação sobre o SEERRO é a chave: ele suprime justamente a mensagem que apontaria a causa. Ao decompor, cada coluna vira uma etapa inspecionável — é a mesma ideia de trocar subqueries aninhadas por CTEs nomeadas.'},
+  {t:'Refazer a fórmula do zero com PROCX',
+   fb:'PROCX é melhor, mas reescrever antes de entender faz você perder as regras implícitas que estão ali dentro — e algumas provavelmente estão corretas.'},
+  {t:'Aplicar Avaliar Fórmula e seguir passo a passo',
+   fb:'É uma ferramenta útil e vale usar. Mas em fórmula desse tamanho o avaliador percorre dezenas de passos por célula, e você precisaria repetir para cada linha divergente. Decompor em colunas resolve para a coluna inteira de uma vez.'},
+  {t:'Remover o SEERRO e ver quais células dão erro',
+   fb:'Bom instinto e é parte da solução — mas sozinho mostra só onde há erro explícito. Linhas com resultado errado **sem** erro continuariam invisíveis.'}
+ ],
+ reforco:'Fórmula longa é caixa-preta. Decomponha em etapas nomeadas (colunas auxiliares) ou mova a lógica para o Power Query, onde cada transformação é uma etapa visível.'
+}});
+
+</script>
+<script>/* js/content/essenciais-powerbi.js */
+/* ═══════════════════════════════════════════════════════════
+   DataLab OS · ESSENCIAIS — POWER BI
+   ═══════════════════════════════════════════════════════════ */
+
+MODULO.add('essenciais', {
+id:'ess-pbi', num:4, mod:'ess-pbi', nome:'Power BI essencial',
+resumo:'Medidas, DAX, modelo estrela, contextos, RLS e o que realmente deixa um relatório rápido.',
+min:35,
+consolidado:[
+ 'Medida é calculada na consulta e reage ao filtro; coluna é materializada no refresh.',
+ 'Esquema estrela: fato longa e estreita, dimensões pequenas e largas.',
+ 'CALCULATE substitui filtros da mesma coluna — KEEPFILTERS intersecciona.',
+ 'Import é rápido e defasado; DirectQuery é atual e mais lento.',
+ 'Power Query transforma na carga; DAX calcula na consulta.'
+]});
+
+ESTUDO.add('ess-pbi', {
+id:'ess-pbi-1', ordem:1, titulo:'Medida ou coluna calculada',
+secoes:[
+ {p:'A pergunta que decide é uma só: **o valor precisa mudar conforme o filtro do usuário?** Se sim, medida. Se é um atributo fixo da linha, coluna calculada.'},
+ {t:'A comparação', tabela:{cab:['','Coluna calculada','Medida'],linhas:[
+   ['Quando calcula','No refresh','Na hora da consulta'],
+   ['Onde fica','Materializada na tabela','Não ocupa espaço'],
+   ['Contexto','De linha','De filtro'],
+   ['Reage a slicer','Não','Sim'],
+   ['Pode ir num slicer/eixo','Sim','Não'],
+   ['Custo','RAM e tamanho do arquivo','CPU na consulta']
+ ]}},
+ {t:'Exemplos que deixam a regra clara', codigo:
+`-- COLUNA: classificação fixa, serve de filtro e de eixo
+Faixa de Valor =
+SWITCH( TRUE(),
+    Vendas[Valor] >= 10000, "Alto",
+    Vendas[Valor] >= 1000,  "Médio",
+    "Baixo" )
+
+-- MEDIDA: agrega e responde ao contexto
+Receita   = SUM( Vendas[Valor] )
+Ticket    = DIVIDE( [Receita], [Qtd Pedidos] )
+Margem %  = DIVIDE( [Receita] - [Custo], [Receita] )`},
+ {erro:'Criar coluna calculada com `SUM()` da própria tabela. Sem contexto de filtro, ela repete o mesmo total em todas as linhas — e ainda consome memória.'},
+ {dica:'Na dúvida, comece pela medida. Se descobrir que precisa arrastá-la para um slicer ou eixo, aí sim ela tinha de ser coluna.'}
+],
+caso:{t:'A classificação que não filtra',
+ p:'Você criou `Faixa = SWITCH(TRUE(), [Receita] >= 10000, "Alto", ...)` como **medida** e tentou arrastá-la para um slicer, para o usuário filtrar por faixa. O Power BI não permite.'},
+q:{
+ pergunta:'Por que não permite, e qual é a correção?',
+ ops:[
+  {t:'Medida só existe no momento da consulta e não tem valores materializados para listar; para virar filtro, precisa ser coluna calculada',
+   ok:true,
+   fb:'Exato. Um slicer precisa de uma lista de valores distintos existente no modelo — e a medida só produz valor depois que o contexto é aplicado, o que é circular. Como coluna, a faixa é calculada no refresh e passa a existir linha a linha.'},
+  {t:'Falta marcar a medida como "categórica" nas propriedades',
+   fb:'Essa propriedade não existe. A restrição é conceitual: não há valores a listar antes da consulta acontecer.'},
+  {t:'É preciso usar CALCULATE dentro do SWITCH',
+   fb:'CALCULATE muda o contexto de filtro do cálculo, mas não transforma a medida em algo listável em um slicer.'},
+  {t:'O problema é a função SWITCH; use IF aninhado',
+   fb:'SWITCH e IF produzem o mesmo tipo de resultado. A restrição é ser medida, não a função escolhida.'}
+ ],
+ reforco:'Regra prática: **para filtrar ou eixar, precisa ser coluna**. Para somar, contar e comparar respeitando o filtro, medida.'
+}});
+
+ESTUDO.add('ess-pbi', {
+id:'ess-pbi-2', ordem:2, titulo:'O que é DAX',
+secoes:[
+ {p:'DAX (Data Analysis Expressions) é a linguagem de fórmulas do Power BI, do Power Pivot e do Analysis Services. Ela se parece com fórmula de Excel na aparência, e é bem diferente no comportamento.'},
+ {t:'A diferença que mais confunde quem vem do Excel', tabela:{cab:['Excel','DAX'],linhas:[
+   ['Referencia célula (`A2`)','Referencia coluna inteira (`Vendas[Valor]`)'],
+   ['Cada célula é independente','O resultado depende do contexto do visual'],
+   ['A grade é o dado','O modelo (tabelas e relações) é o dado'],
+   ['Ordem de cálculo por dependência','Contexto de filtro e de linha']
+ ]}},
+ {t:'A anatomia de uma fórmula', codigo:
+`Receita Sul =
+CALCULATE(              -- modifica o contexto
+    SUM( Vendas[Valor] ),   -- a expressão a calcular
+    Regiao[Nome] = "Sul"    -- o filtro aplicado
+)
+
+-- convenção que evita 90% dos erros de digitação:
+[Medida]              -- medida: colchetes sozinhos
+Tabela[Coluna]        -- coluna: tabela na frente`},
+ {t:'As famílias de função que você usará', tabela:{cab:['Família','Exemplos'],linhas:[
+   ['Agregação','SUM, AVERAGE, COUNTROWS, DISTINCTCOUNT'],
+   ['Iteração (X)','SUMX, AVERAGEX — avaliam linha a linha'],
+   ['Contexto','CALCULATE, REMOVEFILTERS, KEEPFILTERS, ALLSELECTED'],
+   ['Tempo','DATESYTD, SAMEPERIODLASTYEAR, DATEADD'],
+   ['Lógica','IF, SWITCH, DIVIDE'],
+   ['Tabela','FILTER, VALUES, SUMMARIZE, RELATEDTABLE']
+ ]}},
+ {dica:'Use variáveis (`VAR`) assim que a fórmula passar de três linhas: além de deixar legível, o valor é calculado uma vez e reaproveitado, o que costuma acelerar.'}
+],
+caso:{t:'A fórmula que não encontra a coluna',
+ p:'Um analista escreveu `Receita = SUM([Valor])` e o Power BI acusa erro. Ele argumenta que no Excel bastaria o nome do campo.'},
+q:{
+ pergunta:'Por que a fórmula falha?',
+ ops:[
+  {t:'Colchetes sozinhos referenciam uma **medida**; para coluna é preciso qualificar com a tabela: `SUM(Vendas[Valor])`',
+   ok:true,
+   fb:'Exato — e é justamente por isso que a convenção existe. Escrever `Tabela[Coluna]` para colunas e `[Medida]` para medidas torna a fórmula autoexplicativa e elimina esse erro de origem.'},
+  {t:'`SUM` não existe em DAX; o correto é `SOMA`',
+   fb:'DAX usa nomes em inglês independentemente do idioma da interface. `SUM` está correto.'},
+  {t:'Falta envolver em CALCULATE',
+   fb:'CALCULATE serve para modificar o contexto de filtro. Uma soma simples não precisa dele — e o erro aqui é de referência, não de contexto.'},
+  {t:'A tabela precisa estar relacionada a uma dimensão primeiro',
+   fb:'Relacionamento é necessário para filtrar entre tabelas, não para somar uma coluna da própria tabela.'}
+ ],
+ reforco:'`Tabela[Coluna]` sempre; `[Medida]` sozinho. Essa disciplina de escrita previne a maior parte dos erros bobos de DAX.'
+}});
+
+ESTUDO.add('ess-pbi', {
+id:'ess-pbi-3', ordem:3, titulo:'Modelo estrela (star schema)',
+secoes:[
+ {p:'É a organização que o motor do Power BI (VertiPaq) foi feito para processar: uma tabela **fato** no centro, cercada por tabelas **dimensão**.'},
+ {t:'Fato e dimensão', tabela:{cab:['','Fato','Dimensão'],linhas:[
+   ['Contém','Chaves e números','Atributos descritivos'],
+   ['Formato','Longa e estreita','Curta e larga'],
+   ['Volume','Milhões de linhas','Centenas ou milhares'],
+   ['Exemplo','Vendas, Movimentações','Produto, Cliente, Calendário'],
+   ['Usada para','Somar e contar','Filtrar e agrupar']
+ ]}},
+ {t:'Por que não uma tabela única e larga', p:'Parece cômodo trazer tudo numa view desnormalizada, e o VertiPaq pune isso. Ele comprime por coluna: repetir "Notebook Dell Inspiron 15" em 8 milhões de linhas destrói a compressão, enquanto na dimensão esse texto aparece uma vez e a fato guarda apenas uma chave.'},
+ {t:'Regras práticas', passos:[
+  'Uma fato por processo de negócio, com **grão declarado em uma frase**.',
+  'Dimensões conformes: a mesma Calendário e o mesmo Produto servem a todas as fatos.',
+  'Relacionamentos de um para muitos, com direção de filtro simples.',
+  'Nada de ligar fato com fato — elas se conectam pelas dimensões.',
+  'Dimensão desnormalizada de propósito: categoria e subcategoria ficam dentro de Produto, sem virar tabelas separadas.'
+ ]},
+ {atencao:'Floco de neve (dimensões normalizadas em sub-tabelas) funciona, mas acrescenta joins e complica a experiência de quem monta o relatório. No analítico, a desnormalização é virtude.'}
+],
+caso:{t:'Vendas e Metas no mesmo relatório',
+ p:'Você precisa comparar realizado com meta. Vendas está no grão de transação; Metas está no grão mês × vendedor. Um colega sugere relacionar Metas diretamente com Vendas pelo vendedor.'},
+q:{
+ pergunta:'Por que isso é um problema, e qual é a modelagem correta?',
+ ops:[
+  {t:'Relacionar fato com fato cria muitos-para-muitos e infla os números; o correto é ligar as duas às mesmas dimensões (Vendedor e Calendário) — dimensões conformes',
+   ok:true,
+   fb:'Exato. Cada vendedor tem muitas vendas e muitas metas: ligar diretamente multiplica as combinações. Com dimensões compartilhadas, é a dimensão que sincroniza as duas fatos no visual, sem duplicar nada.'},
+  {t:'Basta usar relacionamento bidirecional entre as duas',
+   fb:'Bidirecional não resolve muitos-para-muitos: ele apenas propaga o filtro nos dois sentidos, e ainda cria ambiguidade de caminho no modelo. O problema de cardinalidade continua.'},
+  {t:'Fazer merge das duas tabelas no Power Query',
+   fb:'Isso obrigaria a igualar os grãos, e você perderia o detalhe da transação ou repetiria a meta em cada venda — inflando o total de metas.'},
+  {t:'Criar uma coluna calculada em Vendas trazendo a meta com LOOKUPVALUE',
+   fb:'Funciona em casos simples e não escala: você materializa a meta em milhões de linhas, e qualquer soma de meta passa a contar repetido.'}
+ ],
+ reforco:'Fatos nunca se ligam entre si. Elas conversam através das **dimensões conformes** — e é o relacionamento com a mesma dimensão que permite comparar realizado e meta no mesmo visual.'
+}});
+
+ESTUDO.add('ess-pbi', {
+id:'ess-pbi-4', ordem:4, titulo:'Import ou DirectQuery',
+secoes:[
+ {p:'É a decisão de onde o dado fica na hora da consulta. **Import** copia os dados para dentro do modelo; **DirectQuery** deixa na origem e consulta a cada interação.'},
+ {t:'A comparação', tabela:{cab:['','Import','DirectQuery'],linhas:[
+   ['Onde o dado fica','No modelo (comprimido)','Na origem'],
+   ['Velocidade do visual','Muito rápida','Depende da origem'],
+   ['Atualidade','Do último refresh','Praticamente em tempo real'],
+   ['Limite de volume','Memória disponível','Sem limite prático'],
+   ['DAX disponível','Tudo','Subconjunto'],
+   ['Carga na origem','Só no refresh','A cada interação']
+ ]}},
+ {t:'Quando cada um', passos:[
+  '**Import** — o caso padrão. Escolha ele salvo se houver um motivo concreto para não usar.',
+  '**DirectQuery** — exigência real de tempo real, volume que não cabe em memória, ou segurança que precisa ficar na origem.',
+  '**Composto** — mistura os dois: agregações em Import (rápidas) e o detalhe em DirectQuery (sob demanda).'
+ ]},
+ {atencao:'DirectQuery transfere a carga para o banco: cada visual é uma consulta. Com muitos usuários simultâneos, você pode degradar o banco de produção — que é o incidente clássico de fechamento de mês.'},
+ {dica:'Import não é sinônimo de dado velho: ele é um cache com invalidação por agendamento. Se o negócio aceita defasagem de algumas horas, Import quase sempre ganha em experiência.'}
+],
+caso:{t:'"Precisa ser em tempo real"',
+ p:'A diretoria pede o dashboard de vendas "em tempo real". Investigando, você descobre que eles olham o relatório uma vez pela manhã e uma no fim da tarde, e que a decisão tomada a partir dele é semanal.'},
+q:{
+ pergunta:'O que você recomenda?',
+ ops:[
+  {t:'Import com dois refreshes diários, mostrando o horário da última atualização — atende ao uso real sem impor o custo do DirectQuery',
+   ok:true,
+   fb:'Isso, e o mérito está em ter investigado o uso antes de atender ao pedido literal. "Tempo real" costuma significar "não quero dado velho". Dois refreshes atendem, com visual rápido e sem carga sobre o banco. O horário visível resolve a ansiedade que gerou o pedido.'},
+  {t:'DirectQuery, porque foi o que a diretoria pediu',
+   fb:'Atender ao pedido literal aqui entrega uma experiência pior — visuais mais lentos e carga no banco — para um ganho que ninguém vai usar. Questionar o pedido é parte do trabalho.'},
+  {t:'Modelo composto com agregações',
+   fb:'É uma solução legítima, mas com custo de complexidade que só se paga quando há requisito real de volume ou atualidade. Aqui não há.'},
+  {t:'Import com refresh a cada 15 minutos',
+   fb:'Multiplica execuções de refresh sem benefício, já que o relatório é consultado duas vezes ao dia. Também consome capacidade que outros conjuntos de dados precisam.'}
+ ],
+ reforco:'Antes de escolher o modo, descubra **com que frequência a informação é olhada e que decisão ela sustenta**. "Tempo real" quase nunca resiste a essa pergunta.'
+}});
+
+ESTUDO.add('ess-pbi', {
+id:'ess-pbi-5', ordem:5, titulo:'CALCULATE',
+secoes:[
+ {p:'É a função mais importante do DAX — e a que mais confunde. Ela avalia uma expressão **em um contexto de filtro modificado**.'},
+ {t:'A sintaxe e o comportamento padrão', codigo:
+`CALCULATE( <expressão>, <filtro1>, <filtro2>, ... )
+
+Receita Bebidas = CALCULATE( [Receita], Produto[Categoria] = "Bebidas" )`,
+  nota:'O filtro do CALCULATE **substitui** o filtro existente na mesma coluna. Se a página estiver filtrada em "Alimentos", o resultado ainda será Bebidas.'},
+ {t:'Substituir, interseccionar ou remover', codigo:
+`-- substitui (padrão)
+CALCULATE( [Receita], Produto[Categoria] = "Bebidas" )
+
+-- intersecciona com o que o usuário selecionou
+CALCULATE( [Receita], KEEPFILTERS( Produto[Categoria] = "Bebidas" ) )
+
+-- remove o filtro de uma tabela (denominador de percentual)
+CALCULATE( [Receita], REMOVEFILTERS( Produto ) )
+
+-- ERRADO: ALL() vazio limpa o modelo inteiro, inclusive a data
+CALCULATE( [Receita], ALL() )`},
+ {t:'A ordem de avaliação', passos:[
+  'O contexto de filtro externo é capturado (slicers e eixo do visual).',
+  'Os argumentos de filtro do CALCULATE são avaliados **nesse contexto externo**.',
+  'Os filtros novos substituem os antigos nas mesmas colunas.',
+  'Só então a expressão do primeiro argumento é calculada.'
+ ]},
+ {dica:'O passo 2 explica quase todo comportamento inesperado de DAX: os filtros são avaliados **antes** da expressão, não depois.'}
+],
+caso:{t:'O cartão que ignora o slicer',
+ p:'Um cartão usa `CALCULATE([Receita], Produto[Categoria]="Bebidas")`. O usuário clica em "Alimentos" no slicer e o cartão continua mostrando o valor de Bebidas. Ele reporta como bug.'},
+q:{
+ pergunta:'É bug? E como fazer o cartão respeitar a seleção?',
+ ops:[
+  {t:'Não é bug: CALCULATE sobrescreve o filtro da mesma coluna. Para interseccionar com a seleção, envolva o filtro em KEEPFILTERS',
+   ok:true,
+   fb:'Exato. Com KEEPFILTERS, o resultado passa a ser a interseção — e ao selecionar "Alimentos" o cartão fica vazio, porque não existe interseção entre Alimentos e Bebidas. Que é justamente o comportamento correto para a intenção do usuário.'},
+  {t:'É bug do Power BI; a solução é recriar o visual',
+   fb:'O comportamento é definido e documentado. Recriar o visual reproduziria exatamente o mesmo resultado.'},
+  {t:'Falta ativar a interação entre o slicer e o cartão',
+   fb:'Vale conferir em Editar Interações, mas mesmo com a interação ativa o CALCULATE continuaria sobrescrevendo o filtro daquela coluna.'},
+  {t:'O slicer precisa vir da tabela fato em vez da dimensão',
+   fb:'Slicer deve vir da dimensão, e isso é boa prática de modelagem. Não altera a regra de substituição do CALCULATE.'}
+ ],
+ reforco:'CALCULATE **substitui**; KEEPFILTERS **intersecciona**; REMOVEFILTERS **limpa**. Escolher entre os três é escolher como o cálculo conversa com o que o usuário selecionou.'
+}});
+
+ESTUDO.add('ess-pbi', {
+id:'ess-pbi-6', ordem:6, titulo:'Contexto de filtro e contexto de linha',
+secoes:[
+ {p:'São os dois contextos em que o DAX avalia uma expressão. Entendê-los é o que separa quem copia fórmula da internet de quem escreve DAX com intenção.'},
+ {t:'Contexto de filtro', p:'É o conjunto de filtros ativos no momento do cálculo: slicers, filtros de página, a linha e a coluna da matriz, e os filtros que o CALCULATE aplicar. É o que faz a **mesma medida** devolver valores diferentes em cada célula do visual.'},
+ {t:'Contexto de linha', p:'É "estar posicionado em uma linha específica" da tabela. Existe naturalmente em coluna calculada, e dentro das funções iteradoras (as terminadas em X: SUMX, AVERAGEX, FILTER).'},
+ {t:'A diferença na prática', codigo:
+`-- contexto de LINHA: cada linha tem o seu próprio Valor e Custo
+Coluna Margem = Vendas[Valor] - Vendas[Custo]
+
+-- contexto de FILTRO: soma tudo que estiver visível
+Medida Receita = SUM( Vendas[Valor] )
+
+-- SUMX cria contexto de linha DENTRO do contexto de filtro
+Medida Receita Líquida =
+SUMX( Vendas, Vendas[Valor] * (1 - Vendas[Desconto]) )
+-- percorre linha a linha (contexto de linha), somando o resultado`,
+  nota:'Use SUMX quando o cálculo precisa acontecer **linha a linha antes de somar**. `SUM(Valor) * (1 - AVERAGE(Desconto))` daria outro número — e errado.'},
+ {t:'Transição de contexto', p:'Quando você usa uma **medida** dentro de um contexto de linha, o DAX converte aquela linha em um filtro — é a *context transition*, feita pelo CALCULATE implícito dentro de toda medida. É por isso que `SUMX(Clientes, [Receita])` calcula a receita **de cada cliente** e depois soma.'},
+ {atencao:'A linha de total de um visual não tem o filtro das linhas acima. Por isso `AVERAGE` no total calcula a média de tudo, e não a média das médias — comportamento correto que parece bug.'}
+],
+caso:{t:'A receita líquida que não bate',
+ p:'Cada venda tem um desconto próprio. Um analista criou `Receita Líquida = SUM(Vendas[Valor]) * (1 - AVERAGE(Vendas[Desconto]))`. O total geral fica próximo do correto, mas quebrando por produto os valores divergem bastante.'},
+q:{
+ pergunta:'O que está errado conceitualmente?',
+ ops:[
+  {t:'O desconto é por linha e a fórmula usa a média dele; o correto é `SUMX(Vendas, Vendas[Valor] * (1 - Vendas[Desconto]))`, que calcula linha a linha antes de somar',
+   ok:true,
+   fb:'Exato. Aplicar o desconto médio ao total só coincide quando todas as vendas têm o mesmo valor — por isso o total geral "quase bate" e o detalhe por produto revela o erro. O SUMX cria o contexto de linha necessário.'},
+  {t:'Falta envolver a medida em CALCULATE',
+   fb:'CALCULATE modifica o contexto de filtro, e o problema aqui é ausência de contexto de **linha**. A fórmula continuaria usando a média do desconto.'},
+  {t:'O desconto deveria ser coluna calculada em vez de coluna da tabela',
+   fb:'Uma coluna calculada de valor líquido funcionaria, mas materializa o cálculo e ocupa memória. O SUMX resolve dinamicamente, sem custo de armazenamento.'},
+  {t:'É problema de arredondamento em percentuais',
+   fb:'Arredondamento produziria diferenças mínimas, não divergência relevante ao quebrar por produto. O padrão do erro aponta para cálculo no grão errado.'}
+ ],
+ reforco:'Quando o cálculo depende de valores **da mesma linha** e só depois deve ser somado, use a família X (SUMX, AVERAGEX). Agregar antes de multiplicar é o erro que produz números plausíveis e errados.'
+}});
+
+ESTUDO.add('ess-pbi', {
+id:'ess-pbi-7', ordem:7, titulo:'RLS — segurança em nível de linha',
+secoes:[
+ {p:'RLS (Row-Level Security) faz cada usuário ver apenas parte das linhas do mesmo relatório. O gerente do Sul abre o dashboard e enxerga só o Sul — sem você duplicar arquivos.'},
+ {t:'Como se configura', passos:[
+  'No Power BI Desktop: **Modelagem → Gerenciar funções**.',
+  'Crie a função (ex.: "Gerente Regional") e escreva o filtro DAX na tabela desejada.',
+  'Teste com **Exibir como** antes de publicar.',
+  'No Serviço: **Segurança** no conjunto de dados, atribuindo pessoas ou grupos à função.'
+ ]},
+ {t:'Estático e dinâmico', codigo:
+`-- ESTÁTICO: uma função por região (não escala)
+[Regiao] = "Sul"
+
+-- DINÂMICO: uma função só, para todo mundo
+[Email] = USERPRINCIPALNAME()
+
+-- padrão com tabela de permissões
+-- (Usuarios: email, regiao — relacionada à dimensão Região)
+[Email] = USERPRINCIPALNAME()`,
+  nota:'O dinâmico é quase sempre o certo: uma função única, e a tabela de permissões controla quem vê o quê. Entra gente nova sem mexer no modelo.'},
+ {atencao:'RLS **não** se aplica a quem tem permissão de edição no workspace nem ao dono do conjunto de dados. Se o teste "não filtrou nada", verifique com que papel a pessoa está acessando.'},
+ {dica:'Sempre valide com "Exibir como" antes de publicar, e depois com um usuário real. RLS mal configurada é vazamento de dado dentro da própria empresa — e ninguém percebe, porque o relatório abre normalmente.'}
+],
+caso:{t:'A RLS que não filtra',
+ p:'Você configurou RLS dinâmica com `USERPRINCIPALNAME()`, testou com "Exibir como" e funcionou. Publicou, e o gerente do Sul relata que continua vendo todas as regiões.'},
+q:{
+ pergunta:'Qual é a causa mais provável?',
+ ops:[
+  {t:'Ele tem permissão de edição (Membro/Administrador) no workspace — RLS não se aplica a quem pode editar o conjunto de dados',
+   ok:true,
+   fb:'Exato, e é a causa número 1 desse sintoma. RLS vale para quem consome com papel de Visualizador. Se o gerente é Membro do workspace, ele ignora a segurança. A correção é ajustar o papel dele e distribuir por app.'},
+  {t:'O filtro DAX está errado e precisa de CALCULATE',
+   fb:'O teste com "Exibir como" passou, o que indica que a expressão do filtro funciona. O problema apareceu só depois da publicação — o que aponta para permissão, não para DAX.'},
+  {t:'Falta atualizar o conjunto de dados para a RLS valer',
+   fb:'RLS é aplicada na consulta, não no refresh. Atualizar não muda esse comportamento.'},
+  {t:'`USERPRINCIPALNAME()` não funciona no Serviço',
+   fb:'É justamente no Serviço que ela funciona plenamente, devolvendo o e-mail do usuário autenticado. No Desktop, ela retorna o usuário local — por isso o teste usa "Exibir como".'}
+ ],
+ reforco:'RLS só atinge quem tem papel de **Visualizador**. Ao implantar, confira a lista de membros do workspace: quem edita, vê tudo.'
+}});
+
+ESTUDO.add('ess-pbi', {
+id:'ess-pbi-8', ordem:8, titulo:'Dashboard ou relatório',
+secoes:[
+ {p:'No Power BI os dois termos têm significado técnico específico — e a diferença aparece em prova, em entrevista e na hora de organizar a entrega.'},
+ {t:'A diferença', tabela:{cab:['','Relatório','Dashboard'],linhas:[
+   ['Páginas','Várias','Uma só'],
+   ['Fonte','Um conjunto de dados','Vários conjuntos'],
+   ['Onde se cria','Desktop ou Serviço','Só no Serviço'],
+   ['Interação','Filtros, slicers, drill','Fixado; clicar leva ao relatório'],
+   ['Alerta de dado','Não','Sim, em blocos'],
+   ['Uso típico','Análise e exploração','Monitoramento consolidado']
+ ]}},
+ {t:'Como se relacionam', p:'O dashboard é montado **fixando** visuais de um ou mais relatórios. Clicar em um bloco leva ao relatório de origem — é o caminho do resumo para o detalhe. Por isso ele consegue reunir dados de áreas diferentes numa tela só, o que o relatório não faz.'},
+ {t:'E o app?', p:'App é o pacote de distribuição: você agrupa relatórios e dashboards de um workspace e publica para um público. É a forma recomendada de entregar para muita gente, porque separa quem constrói de quem consome — e isso também é o que faz a RLS valer.'},
+ {dica:'No dia a dia, quase todo mundo chama de "dashboard" qualquer relatório bem-feito. Em contexto técnico, vale usar os termos certos: mostra que você conhece a plataforma.'}
+],
+caso:{t:'A tela única com dados de três áreas',
+ p:'A diretoria quer uma tela só com o indicador de vendas, o de logística e o de financeiro. Cada um vem de um conjunto de dados diferente, mantido por uma equipe diferente.'},
+q:{
+ pergunta:'Qual é a construção adequada?',
+ ops:[
+  {t:'Um dashboard no Serviço, fixando visuais dos três relatórios — é o único que combina vários conjuntos de dados em uma tela',
+   ok:true,
+   fb:'Exato, e essa é a diferença que importa na prática: relatório é preso a um conjunto de dados; dashboard não. Cada área continua dona do seu modelo, e a diretoria ganha a visão consolidada com clique para o detalhe.'},
+  {t:'Um relatório novo importando as três fontes num modelo único',
+   fb:'Funciona tecnicamente e cria um quarto modelo para manter, duplicando regras que já existem nos três. Você viraria responsável por dados de áreas que não são suas.'},
+  {t:'Três relatórios publicados no mesmo workspace',
+   fb:'Isso entrega três telas, não a visão consolidada em uma tela que foi pedida.'},
+  {t:'Um app reunindo os três relatórios',
+   fb:'O app é o pacote de **distribuição** e é ótimo para entregar o conjunto — mas ele não funde os indicadores em uma tela única. Vale usar junto com o dashboard.'}
+ ],
+ reforco:'Relatório = um conjunto de dados, várias páginas. Dashboard = uma página, vários conjuntos. App = embalagem para distribuir.'
+}});
+
+ESTUDO.add('ess-pbi', {
+id:'ess-pbi-9', ordem:9, titulo:'Otimizar a performance do relatório',
+secoes:[
+ {p:'Otimização começa por medir. Sem o **Analisador de Desempenho** (Exibição → Analisador de Desempenho), você reescreve a medida que já estava rápida.'},
+ {t:'A ordem de ataque', passos:[
+  '**Modelo primeiro.** Remova colunas não usadas, principalmente as de alta cardinalidade.',
+  '**Datetime.** Separe data e hora quando o horário não é analisado — é frequentemente a coluna mais cara do modelo.',
+  '**Histórico.** Traga só o período efetivamente analisado.',
+  '**Esquema estrela.** Fato longa e estreita; dimensões pequenas.',
+  '**Colunas calculadas → medidas** quando possível: medida não ocupa memória.',
+  '**Visuais.** Cada visual é ao menos uma consulta; 20 visuais numa página custam caro.',
+  '**DAX.** Só depois de tudo isso, e com base no que o Analisador apontar.'
+ ]},
+ {t:'Por que cardinalidade domina', p:'O VertiPaq comprime por coluna, e a compressão depende de quantos **valores distintos** existem. Uma coluna de ID único em 10 milhões de linhas quase não comprime; uma coluna de status com 5 valores comprime quase totalmente. Remover uma coluna de alta cardinalidade costuma reduzir mais o arquivo do que remover dez colunas pequenas.'},
+ {t:'Erros de DAX que custam caro', codigo:
+`-- caro: FILTER percorre a tabela inteira
+CALCULATE( [Receita], FILTER( Vendas, Vendas[Valor] > 1000 ) )
+
+-- melhor: filtro direto na coluna
+CALCULATE( [Receita], Vendas[Valor] > 1000 )
+
+-- caro: várias chamadas da mesma medida
+IF( [Receita] > 0, [Receita] / [Meta], 0 )
+
+-- melhor: variável, calculada uma vez
+VAR r = [Receita]
+RETURN IF( r > 0, DIVIDE( r, [Meta] ), 0 )`},
+ {atencao:'Bidirecional em relacionamento e uso indiscriminado de `ALL()` também degradam. Ambos ampliam o trabalho da engine em cada consulta.'}
+],
+caso:{t:'O relatório de 900 MB',
+ p:'Um arquivo tem 900 MB e o refresh leva 40 minutos. O modelo carrega uma view do ERP com 120 colunas, das quais o relatório usa 18. Existem quatro colunas datetime com precisão de segundo.'},
+q:{
+ pergunta:'Por onde você começa?',
+ ops:[
+  {t:'Remover as colunas não utilizadas e reduzir as datetime para data — cardinalidade é o que domina o tamanho e o tempo de refresh',
+   ok:true,
+   fb:'Exato, e nessa ordem. 102 colunas inúteis sendo carregadas e comprimidas a cada refresh; e datetime com segundos gera cardinalidade altíssima, quase impossível de comprimir. As duas ações costumam derrubar o arquivo para uma fração do tamanho, sem tocar em uma linha de DAX.'},
+  {t:'Otimizar as medidas DAX mais complexas',
+   fb:'DAX afeta o tempo de **consulta**, não o tamanho do arquivo nem o tempo de refresh. Aqui os sintomas descritos apontam para o modelo.'},
+  {t:'Trocar para DirectQuery para não precisar de refresh',
+   fb:'Elimina o refresh e traz visuais lentos e carga no banco. É trocar um problema conhecido por outro maior, sem tentar a correção simples primeiro.'},
+  {t:'Dividir o relatório em três arquivos menores',
+   fb:'Cada arquivo continuaria carregando a mesma view inchada. Você triplicaria a manutenção sem resolver a causa.'}
+ ],
+ reforco:'A ordem que funciona: **modelo → cardinalidade → visuais → DAX**. E sempre com o Analisador de Desempenho aberto, para otimizar o que de fato custa.'
+}});
+
+ESTUDO.add('ess-pbi', {
+id:'ess-pbi-10', ordem:10, titulo:'Power Query ou DAX',
+secoes:[
+ {p:'Os dois transformam dados e atuam em momentos diferentes. A regra de ouro: **transforme o mais cedo possível** — de preferência antes mesmo do Power Query, na origem.'},
+ {t:'Quem faz o quê', tabela:{cab:['','Power Query (M)','DAX'],linhas:[
+   ['Quando roda','No refresh (carga)','Na consulta (interação)'],
+   ['Resultado','Materializado no modelo','Calculado na hora'],
+   ['Serve para','Limpar, tipar, combinar, moldar','Agregar, comparar, responder ao filtro'],
+   ['Linguagem','M','DAX'],
+   ['Custo','Tempo de refresh','Tempo de resposta do visual']
+ ]}},
+ {t:'A regra prática', passos:[
+  'Dá para resolver **na origem** (view no banco)? Resolva lá — é o mais eficiente.',
+  'Senão, dá para resolver no **Power Query**? Faça na carga.',
+  'É um cálculo que precisa **reagir ao filtro do usuário**? Aí é DAX, obrigatoriamente.'
+ ]},
+ {t:'Exemplos que deixam claro', codigo:
+`-- Power Query: limpar, padronizar, moldar
+  remover colunas · corrigir tipo · unpivot · mesclar consultas
+  extrair ano da data · aparar espaços · substituir valores
+
+-- DAX: responder ao contexto
+  Receita = SUM(...)               -- muda conforme o slicer
+  YTD, variação vs ano anterior    -- depende do período selecionado
+  % do total                       -- depende do que está visível`},
+ {erro:'Criar coluna calculada em DAX para algo que o Power Query resolveria (extrair ano, concatenar, classificar por faixa). Funciona, mas ocupa memória, é recalculada no refresh e fica escondida do time.'}
+],
+caso:{t:'A coluna de faixa etária',
+ p:'Você precisa classificar clientes em faixas etárias para usar como filtro no relatório. A idade já vem calculada na origem. Um colega sugere criar a faixa como coluna calculada em DAX.'},
+q:{
+ pergunta:'Onde essa transformação deveria acontecer?',
+ ops:[
+  {t:'No Power Query (ou na própria origem) — é uma classificação fixa que não depende do filtro do usuário, e ali ela fica visível como etapa e não consome cálculo no modelo',
+   ok:true,
+   fb:'Exato. O critério decisivo é que a faixa **não muda** conforme o que o usuário seleciona: é atributo da linha. Feita na carga, ela fica documentada como etapa e disponível também para outros consumidores do mesmo fluxo.'},
+  {t:'Em DAX como coluna calculada, para ficar junto do modelo',
+   fb:'Funciona, e é a opção que mais aparece na prática — mas coloca no modelo uma transformação que pertence à carga, ocupa memória e some da vista de quem revisa o Power Query.'},
+  {t:'Em DAX como medida',
+   fb:'Medida não pode ser usada em slicer, e o pedido é justamente filtrar por faixa. Isso elimina a opção.'},
+  {t:'Tanto faz: o resultado é o mesmo',
+   fb:'O resultado exibido é o mesmo; o custo e a manutenibilidade não. Transformação na carga é mais barata em memória e mais fácil de auditar.'}
+ ],
+ reforco:'Transforme o mais cedo possível: origem → Power Query → DAX. Deixe para o DAX apenas o que precisa **reagir ao contexto** do usuário.'
+}});
+
+</script>
 <script>/* js/fx.js */
 /* ═══════════════════════════════════════════════════════════
    DataLab OS · motor de efeitos
@@ -8195,15 +10083,21 @@ autoavaliacao:[
     const aulasLidas   = trilha.licoes.filter(l => Store.licaoLida(l.id)).length;
     const labs         = LAB.daTrilha(trilha.id);
     const labsFeitos   = labs.filter(l => Store.labFeito(l.id)).length;
-    /* pesos: questão = 1, aula = 2, laboratório = 3, caso = 3 */
-    const totalPontos = qs.length + trilha.licoes.length*2 + labs.length*3 + trilha.casos.length*3;
-    const feitos = dominadas + aulasLidas*2 + labsFeitos*3 + casosFeitos*3;
+    /* unidades de estudo guiado (texto → caso → pergunta) */
+    const unidades     = MODULO.daTrilha(trilha.id).flatMap(m => m.unidades);
+    const unidadesOk   = unidades.filter(u => Store.estudoFeito(u.id)).length;
+    /* pesos: questão = 1, aula = 2, unidade = 2, laboratório = 3, caso = 3 */
+    const totalPontos = qs.length + trilha.licoes.length*2 + unidades.length*2
+                      + labs.length*3 + trilha.casos.length*3;
+    const feitos = dominadas + aulasLidas*2 + unidadesOk*2
+                 + labsFeitos*3 + casosFeitos*3;
     return {
       pct: totalPontos ? Math.round(feitos/totalPontos*100) : 0,
       dominadas, vistas, total: qs.length,
       casosFeitos, totalCasos: trilha.casos.length,
       aulasLidas, totalAulas: trilha.licoes.length,
       labsFeitos, totalLabs: labs.length,
+      unidadesOk, totalUnidades: unidades.length,
       precisao: tentativas ? Math.round(acertos/tentativas*100) : null
     };
   }
@@ -8607,6 +10501,11 @@ autoavaliacao:[
           <div class="tname">Engenharia Técnica</div>
           <div class="tmeta">${ESTUDO.total()} UNIDADES · TEXTO + CASO + PERGUNTA</div></div><span class="mute">→</span></div>
       </button>
+      <button class="card cbtn" data-go="#/trilha/essenciais">
+        <div class="row"><div class="tico" style="--gl:#ff5cf088">🎯</div><div class="grow">
+          <div class="tname">Essenciais</div>
+          <div class="tmeta">40 PERGUNTAS · SQL · PYTHON · EXCEL · POWER BI</div></div><span class="mute">→</span></div>
+      </button>
       <button class="card cbtn" data-go="#/carreira">
         <div class="row"><div class="tico" style="--gl:#8b5cf688">🎖️</div><div class="grow">
           <div class="tname">Júnior · Pleno · Sênior</div>
@@ -8701,6 +10600,9 @@ autoavaliacao:[
           <div class="tname">Guia rápido de ${esc(t.nome)}</div>
           <div class="tmeta">SINTAXE, PADRÕES E CHECKLISTS PARA CONSULTA</div></div><span class="mute">→</span></div>
       </button>` : ''}
+
+      ${MODULO.daTrilha(t.id).length ? `<h2>Módulos de estudo</h2>
+        ${MODULO.daTrilha(t.id).map(cardModulo).join('')}` : ''}
 
       ${t.licoes.length ? `<h2>Aulas</h2>
         ${t.licoes.map(l=>cardAula(l,t)).join('')}` : ''}
@@ -9147,7 +11049,9 @@ autoavaliacao:[
       </div>
       <h1>${esc(u.titulo)}</h1>
 
-      <div class="aula-corpo">${u.texto.map(p=>'<p>'+md(p)+'</p>').join('')}</div>
+      <div class="aula-corpo">${u.secoes
+        ? u.secoes.map(secaoHTML).join('')
+        : u.texto.map(p=>'<p>'+md(p)+'</p>').join('')}</div>
 
       <div class="card caso">
         <div class="mono" style="font-size:.64rem;letter-spacing:1.8px;color:var(--am);margin-bottom:8px">▸ CASO DE USO</div>
@@ -9990,6 +11894,7 @@ autoavaliacao:[
       {e:'📖', t:'Aulas — passo a passo', h:'aulas', go:'#/aulas'},
       {e:'🔬', t:'Laboratórios — praticar de verdade', h:'labs', go:'#/labs'},
       {e:'🛠️', t:'Formação em Engenharia Técnica', h:'formação', go:'#/formacao'},
+      {e:'🎯', t:'Essenciais — as 40 perguntas', h:'essenciais', go:'#/trilha/essenciais'},
       {e:'🎖️', t:'Carreira: júnior, pleno e sênior', h:'carreira', go:'#/carreira'},
       {e:'👁️', t:'Ler código — o que isso retorna?', h:'ler', go:'#/ler'},
       {e:'🔎', t:'Diagnóstico — onde investigar', h:'diagnóstico', go:'#/diags'},
@@ -9997,7 +11902,9 @@ autoavaliacao:[
     ];
     MODULOS.forEach(m => m.unidades.forEach(u => base.push({
       e:'📘', t:'Estudo: '+u.titulo, h:'módulo '+m.num,
-      extra: u.texto.join(' ')+' '+u.caso.p, go:'#/estudo/'+u.id
+      extra: (u.texto ? u.texto.join(' ')
+               : u.secoes.map(x=>[x.t,x.p,x.codigo].filter(Boolean).join(' ')).join(' '))
+             + ' ' + u.caso.p, go:'#/estudo/'+u.id
     })));
     DIAGS.forEach(d => base.push({
       e:'🔎', t:'Sintoma: '+d.titulo, h:'diagnóstico', extra:d.sintoma, go:'#/diag/'+d.id

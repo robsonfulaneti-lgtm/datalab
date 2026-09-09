@@ -30,6 +30,10 @@ const JS = [
   'js/content/guias-engenharia.js',
   'js/content/leitura.js',
   'js/content/carreira.js',
+  'js/content/essenciais-sql.js',
+  'js/content/essenciais-python.js',
+  'js/content/essenciais-excel.js',
+  'js/content/essenciais-powerbi.js',
   'js/fx.js',
   'js/charts.js',
   'js/store.js',
@@ -63,7 +67,7 @@ const pacote = JS.map(f =>
 
 html = html.replace(/<script src="js\/content\/index\.js"><\/script>/, '@@PACOTE@@');
 html = html.replace(/\n?<script src="js\/[^"]+"><\/script>/g, '');
-html = html.replace('@@PACOTE@@', pacote);
+html = html.replace('@@PACOTE@@', () => pacote);   // função: evita interpretar $& $` $' no conteúdo
 
 fs.writeFileSync(path.join(SAIDA, 'index.html'), html, 'utf8');
 
@@ -74,7 +78,7 @@ fs.writeFileSync(path.join(SAIDA, 'manifest.webmanifest'),
   JSON.stringify(man, null, 2), 'utf8');
 
 /* ---------- service worker com a lista plana ---------- */
-const versao = 'datalab-flat-v3';
+const versao = 'datalab-flat-v4';
 const sw = `/* DataLab OS · Service Worker (build plano) */
 const CACHE = '${versao}';
 const ASSETS = [

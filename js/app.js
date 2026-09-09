@@ -156,6 +156,11 @@
           <div class="tname">Engenharia Técnica</div>
           <div class="tmeta">${ESTUDO.total()} UNIDADES · TEXTO + CASO + PERGUNTA</div></div><span class="mute">→</span></div>
       </button>
+      <button class="card cbtn" data-go="#/trilha/essenciais">
+        <div class="row"><div class="tico" style="--gl:#ff5cf088">🎯</div><div class="grow">
+          <div class="tname">Essenciais</div>
+          <div class="tmeta">40 PERGUNTAS · SQL · PYTHON · EXCEL · POWER BI</div></div><span class="mute">→</span></div>
+      </button>
       <button class="card cbtn" data-go="#/carreira">
         <div class="row"><div class="tico" style="--gl:#8b5cf688">🎖️</div><div class="grow">
           <div class="tname">Júnior · Pleno · Sênior</div>
@@ -250,6 +255,9 @@
           <div class="tname">Guia rápido de ${esc(t.nome)}</div>
           <div class="tmeta">SINTAXE, PADRÕES E CHECKLISTS PARA CONSULTA</div></div><span class="mute">→</span></div>
       </button>` : ''}
+
+      ${MODULO.daTrilha(t.id).length ? `<h2>Módulos de estudo</h2>
+        ${MODULO.daTrilha(t.id).map(cardModulo).join('')}` : ''}
 
       ${t.licoes.length ? `<h2>Aulas</h2>
         ${t.licoes.map(l=>cardAula(l,t)).join('')}` : ''}
@@ -696,7 +704,9 @@
       </div>
       <h1>${esc(u.titulo)}</h1>
 
-      <div class="aula-corpo">${u.texto.map(p=>'<p>'+md(p)+'</p>').join('')}</div>
+      <div class="aula-corpo">${u.secoes
+        ? u.secoes.map(secaoHTML).join('')
+        : u.texto.map(p=>'<p>'+md(p)+'</p>').join('')}</div>
 
       <div class="card caso">
         <div class="mono" style="font-size:.64rem;letter-spacing:1.8px;color:var(--am);margin-bottom:8px">▸ CASO DE USO</div>
@@ -1539,6 +1549,7 @@
       {e:'📖', t:'Aulas — passo a passo', h:'aulas', go:'#/aulas'},
       {e:'🔬', t:'Laboratórios — praticar de verdade', h:'labs', go:'#/labs'},
       {e:'🛠️', t:'Formação em Engenharia Técnica', h:'formação', go:'#/formacao'},
+      {e:'🎯', t:'Essenciais — as 40 perguntas', h:'essenciais', go:'#/trilha/essenciais'},
       {e:'🎖️', t:'Carreira: júnior, pleno e sênior', h:'carreira', go:'#/carreira'},
       {e:'👁️', t:'Ler código — o que isso retorna?', h:'ler', go:'#/ler'},
       {e:'🔎', t:'Diagnóstico — onde investigar', h:'diagnóstico', go:'#/diags'},
@@ -1546,7 +1557,9 @@
     ];
     MODULOS.forEach(m => m.unidades.forEach(u => base.push({
       e:'📘', t:'Estudo: '+u.titulo, h:'módulo '+m.num,
-      extra: u.texto.join(' ')+' '+u.caso.p, go:'#/estudo/'+u.id
+      extra: (u.texto ? u.texto.join(' ')
+               : u.secoes.map(x=>[x.t,x.p,x.codigo].filter(Boolean).join(' ')).join(' '))
+             + ' ' + u.caso.p, go:'#/estudo/'+u.id
     })));
     DIAGS.forEach(d => base.push({
       e:'🔎', t:'Sintoma: '+d.titulo, h:'diagnóstico', extra:d.sintoma, go:'#/diag/'+d.id

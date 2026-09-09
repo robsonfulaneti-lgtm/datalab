@@ -1,5 +1,5 @@
 /* DataLab OS · Service Worker (build plano) */
-const CACHE = 'datalab-flat-v3';
+const CACHE = 'datalab-flat-v4';
 const ASSETS = [
   './',
   './index.html',

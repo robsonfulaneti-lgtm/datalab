@@ -23,15 +23,21 @@
     const aulasLidas   = trilha.licoes.filter(l => Store.licaoLida(l.id)).length;
     const labs         = LAB.daTrilha(trilha.id);
     const labsFeitos   = labs.filter(l => Store.labFeito(l.id)).length;
-    /* pesos: questão = 1, aula = 2, laboratório = 3, caso = 3 */
-    const totalPontos = qs.length + trilha.licoes.length*2 + labs.length*3 + trilha.casos.length*3;
-    const feitos = dominadas + aulasLidas*2 + labsFeitos*3 + casosFeitos*3;
+    /* unidades de estudo guiado (texto → caso → pergunta) */
+    const unidades     = MODULO.daTrilha(trilha.id).flatMap(m => m.unidades);
+    const unidadesOk   = unidades.filter(u => Store.estudoFeito(u.id)).length;
+    /* pesos: questão = 1, aula = 2, unidade = 2, laboratório = 3, caso = 3 */
+    const totalPontos = qs.length + trilha.licoes.length*2 + unidades.length*2
+                      + labs.length*3 + trilha.casos.length*3;
+    const feitos = dominadas + aulasLidas*2 + unidadesOk*2
+                 + labsFeitos*3 + casosFeitos*3;
     return {
       pct: totalPontos ? Math.round(feitos/totalPontos*100) : 0,
       dominadas, vistas, total: qs.length,
       casosFeitos, totalCasos: trilha.casos.length,
       aulasLidas, totalAulas: trilha.licoes.length,
       labsFeitos, totalLabs: labs.length,
+      unidadesOk, totalUnidades: unidades.length,
       precisao: tentativas ? Math.round(acertos/tentativas*100) : null
     };
   }
