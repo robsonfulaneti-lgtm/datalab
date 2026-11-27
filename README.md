@@ -3,10 +3,30 @@
 PWA de **estudo guiado** — não é banco de questões. Você lê, vê o caso real, responde e recebe
 correção que explica onde o raciocínio falhou.
 
-**14 módulos · 64 unidades de estudo · 6 diagnósticos · 15 exercícios de ler código ·
-3 níveis de carreira · 16 aulas · 8 laboratórios · 11 guias · 146 exercícios · 13 casos.**
+**20 módulos · 104 unidades de estudo · 18 prompts prontos por área · 6 diagnósticos ·
+15 exercícios de ler código · 3 níveis de carreira · 16 aulas · 8 laboratórios · 11 guias ·
+146 exercícios · 13 casos.**
 
-## As camadas de aprendizado
+## Os 5 pilares
+
+O eixo do estudo. A premissa: qualquer pessoa consegue pedir a solução para a IA — o que diferencia
+é saber **se aquilo deve existir, onde deve rodar, quanto custa e o que quebra ao dobrar o volume**.
+
+| Pilar | O que cobre |
+|---|---|
+| 🏛️ **Arquitetura** | Escolher qual problema ter · monolito x serviços · acoplamento · síncrono, assíncrono e filas · projetar para a falha · onde mora a regra de negócio · idempotência · observabilidade |
+| ☁️ **Cloud e AWS** | Load balancer · escala horizontal x vertical · EC2, Lambda e containers · S3, RDS e Redshift · VPC e security group (por que o BI não conecta) · IAM e menor privilégio · cache · custo como decisão de engenharia |
+| 🗄️ **Banco de Dados** | Índices de verdade · ler um plano de execução · ACID e isolamento · lock e deadlock · normalizar e quando quebrar · réplica, particionamento e sharding · pool de conexões · backup que ninguém testou |
+| 🐍 **Python de produção** | Idempotência · memória e dtypes · tratar erro sem esconder · log em vez de print · credencial fora do código · armadilhas do pandas · consumir API sem derrubar nada · contrato de dados |
+| 🧠 **Prompts para as áreas** | Anatomia do prompt de produção · ancoragem contra alucinação · formato verificável · decomposição · template entregável · o que nunca entra num prompt · como medir se funciona |
+
+### Biblioteca de prompts por área
+
+18 prompts prontos para sair da sua mão para a mesa do comercial, do financeiro, do RH, da operação,
+da diretoria e da TI. Cada um traz: o problema que resolve, quem usa, o texto com **[VARIÁVEIS]**
+marcadas, o roteiro de validação da resposta, os cuidados com dado pessoal e as variações úteis.
+
+## As demais camadas de aprendizado
 
 | Camada | O que faz |
 |---|---|
@@ -118,8 +138,9 @@ bloco **"erro comum"** — o engano típico que a questão está treinando você
 
 ## Como usar
 
-- **Home** — rank e XP, foco do dia, radar de competências, alvo recomendado (sua trilha mais fraca).
-- **Trilhas** — progresso por trilha, sessão por nível ou por módulo, estudos de caso.
+- **Home** — os 5 pilares em destaque, rank e XP, foco do dia, radar de competências.
+- **Pilares** — os cinco eixos com progresso por unidade; abaixo, as demais trilhas como base de apoio.
+- **Prompts** — biblioteca por setor, com filtro, cópia para a área de transferência e roteiro de validação.
 - **Semana** — plano de rotação entre áreas: um bloco de foco (8 questões) e um de revisão (5) por dia.
 - **Erros** — tudo que você errou e ainda não dominou, com a explicação. Sai da lista após 2 acertos consecutivos.
 - **Perfil** — telemetria completa: precisão, ritmo (s/questão), tempo total, heatmap de atividade, sparkline de precisão, 36 badges e exportar/importar progresso.
@@ -193,9 +214,16 @@ js/charts.js             gráficos SVG: dial, radar, heatmap, sparkline
 js/store.js              persistência em localStorage
 js/engine.js             seleção adaptativa, progresso, ranks, badges, plano semanal
 js/app.js                rotas, telas, command palette e motores de quiz/caso
-js/content/*.js          conteúdo das 9 trilhas
+js/content/pilar-*.js    os 5 pilares (arquitetura, cloud, banco, python, prompts)
+js/content/prompts-areas.js  biblioteca de prompts por setor
+js/content/*.js          demais trilhas e camadas (aulas, labs, guias, diagnósticos)
+build.js                 gera docs/ — build plano, tudo embutido num index.html
+gera-artifact.js         gera docs/artifact.html para publicar como Artifact
 icons/                   ícones do app
 ```
+
+Publicado em [estudos-analise-dados.netlify.app](https://estudos-analise-dados.netlify.app) e em
+[robsonfulaneti-lgtm.github.io/datalab](https://robsonfulaneti-lgtm.github.io/datalab/).
 
 Ao publicar uma versão nova, o app detecta o service worker atualizado e recarrega sozinho uma única
 vez — sem misturar HTML novo com JavaScript em cache.
