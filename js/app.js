@@ -9,7 +9,7 @@
   const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const md  = s => esc(s).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>');
   const LETRA = ['A','B','C','D','E','F'];
-  const RAIZ = ['home','formacao','carreira','trilhas','semana','erros','perfil'];
+  const RAIZ = ['home','formacao','carreira','trilhas','prompts','semana','erros','perfil'];
 
   /* ─────────── feedback ─────────── */
   let tt;
@@ -51,6 +51,45 @@
         <div class="mono" style="font-size:1.15rem;font-weight:700;color:${t.cor}">${p.pct}<small style="font-size:.6rem">%</small></div>
       </div>
       <div class="bar" style="margin-top:12px"><i data-w="${p.pct}"></i></div>
+    </button>`;
+  }
+
+  /* ─────────── pilares ───────────
+     Os cinco eixos do estudo atual. Card maior, numerado, mostrando
+     módulos e unidades — é o caminho principal do app. */
+  function cardPilar(t, n){
+    const p = Engine.progresso(t);
+    const mods = MODULO.daTrilha(t.id);
+    const un = mods.reduce((s,m)=>s+m.unidades.length,0);
+    const feitas = mods.flatMap(m=>m.unidades).filter(u=>Store.estudoFeito(u.id)).length;
+    const extra = t.id === 'prompts' ? `${PROMPT.total()} PROMPTS PRONTOS` : `${un} UNIDADES`;
+    return `<button class="card cbtn pilar" data-go="#/trilha/${t.id}" style="--pc:${t.cor}">
+      <div class="row" style="gap:13px">
+        <div class="pnum mono">${String(n).padStart(2,'0')}</div>
+        <div class="tico" style="--gl:${t.cor}66">${t.icone}</div>
+        <div class="grow">
+          <div class="tname">${esc(t.nome)}</div>
+          <div class="tmeta">${extra}${un?` · ${feitas}/${un} FEITAS`:''}</div>
+        </div>
+        <div class="mono" style="font-size:1.15rem;font-weight:700;color:${t.cor}">${p.pct}<small style="font-size:.6rem">%</small></div>
+      </div>
+      <div class="pres mute">${esc(t.resumo)}</div>
+      <div class="bar" style="margin-top:11px"><i data-w="${p.pct}"></i></div>
+    </button>`;
+  }
+  const pilares = () => PILARES.map(id => TRILHA.get(id)).filter(Boolean);
+  const outras  = () => TRILHAS.filter(t => !ehPilar(t.id));
+  const secaoPilares = () => pilares().map((t,i)=>cardPilar(t,i+1)).join('');
+
+  function cardPrompt(p){
+    const s = SETORES.find(x=>x.id===p.setor) || {nome:p.setor, em:'•', cor:'#8ea6c0'};
+    return `<button class="card cbtn" data-go="#/prompt/${p.id}">
+      <div class="row between" style="margin-bottom:7px">
+        <span class="tmeta" style="color:${s.cor}">${s.em} ${esc(s.nome).toUpperCase()}</span>
+        <span class="mute">→</span>
+      </div>
+      <div class="tname">${esc(p.titulo)}</div>
+      <div class="mute" style="font-size:.82rem;margin-top:5px">${esc(p.problema)}</div>
     </button>`;
   }
 
@@ -105,7 +144,7 @@
         ${new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long'}).toUpperCase()}
       </div>
       <h1>Bem-vindo de volta,<br><span class="gradtxt">Analista.</span></h1>
-      <p class="sub">${TRILHA.totalLicoes()} aulas · ${LAB.total()} laboratórios · ${TRILHA.totalQuestoes()} exercícios · ${TRILHA.totalCasos()} casos.</p>
+      <p class="sub">Arquitetura, cloud, banco, Python e prompts. ${ESTUDO.total()} unidades de estudo · ${PROMPT.total()} prompts prontos para as áreas.</p>
 
       <div class="card hi scan">
         <div class="row" style="gap:16px">
@@ -131,6 +170,16 @@
         <div><b data-count="${est.dominadas}" data-suf=""></b><small>dominadas</small></div>
         <div><b data-count="${S.melhorCombo}" data-suf=""></b><small>maior combo</small></div>
       </div>
+
+      <h2>Os 5 pilares</h2>
+      <p class="sub" style="margin-top:-4px">O que separa quem entende de quem só pede para a IA. Arquitetura e cloud primeiro — o resto se apoia neles.</p>
+      ${secaoPilares()}
+
+      <button class="card cbtn hi" data-go="#/prompts">
+        <div class="row"><div class="tico" style="--gl:#ff5cf088">📋</div><div class="grow">
+          <div class="tname">Biblioteca de prompts</div>
+          <div class="tmeta">${PROMPT.total()} PROMPTS · ${SETORES.length} ÁREAS · PRONTOS PARA ENTREGAR</div></div><span class="mute">→</span></div>
+      </button>
 
       <h2>Foco de hoje · ${hoje.dia}</h2>
       <div class="card">
@@ -212,18 +261,113 @@
       <h2>Radar de competências</h2>
       <div class="card">${Charts.radar(Engine.radarData())}</div>
 
-      <h2>Trilhas</h2>
-      ${TRILHAS.map(cardTrilha).join('')}
+      <h2>Base de apoio</h2>
+      <p class="sub" style="margin-top:-4px">Fora do foco atual, mas aqui quando precisar.</p>
+      ${outras().map(cardTrilha).join('')}
     `);
   });
 
-  /* ═══════════════ TRILHAS ═══════════════ */
+  /* ═══════════════ PILARES ═══════════════ */
   rota('trilhas', ()=>{
-    titulo('Trilhas', `${TRILHAS.length} áreas de domínio`);
-    render(`<h1>Trilhas</h1>
-      <p class="sub">Cada trilha tem exercícios em três níveis, módulos e estudos de caso baseados em situações reais de empresa.</p>
+    titulo('Pilares', `${pilares().length} eixos de especialização`);
+    render(`<h1>Os 5 <span class="gradtxt">pilares</span></h1>
+      <p class="sub">Arquitetura, cloud, banco de dados, Python e prompts para as áreas. Cada pilar ensina com texto, caso de uso e pergunta — e a correção diz onde o raciocínio falhou.</p>
       <div class="card">${Charts.radar(Engine.radarData())}</div>
-      ${TRILHAS.map(cardTrilha).join('')}`);
+      ${secaoPilares()}
+      <h2>Base de apoio</h2>
+      <p class="sub" style="margin-top:-4px">Ferramentas e fundamentos que continuam disponíveis fora do foco atual.</p>
+      ${outras().map(cardTrilha).join('')}`);
+  });
+
+  /* ═══════════════ BIBLIOTECA DE PROMPTS ═══════════════ */
+  rota('prompts', ([setor])=>{
+    titulo('Prompts', `${PROMPT.total()} prontos para entregar`);
+    const lista = setor ? PROMPT.doSetor(setor) : PROMPTS;
+    const atual = SETORES.find(s=>s.id===setor);
+    render(`<h1>Biblioteca de <span class="gradtxt">prompts</span></h1>
+      <p class="sub">Material para entregar às áreas. Cada um vem com variáveis marcadas, roteiro de validação e o limite de dado que não pode ser colado.</p>
+
+      <div class="chips">
+        <button class="chip${setor?'':' on'}" data-go="#/prompts">TODOS · ${PROMPT.total()}</button>
+        ${SETORES.map(s=>`<button class="chip${setor===s.id?' on':''}" data-go="#/prompts/${s.id}"
+          style="--cc:${s.cor}">${s.em} ${esc(s.nome).toUpperCase()} · ${PROMPT.doSetor(s.id).length}</button>`).join('')}
+      </div>
+
+      ${atual ? `<h2>${atual.em} ${esc(atual.nome)}</h2>` : ''}
+      ${lista.length ? lista.map(cardPrompt).join('')
+        : '<div class="card"><p class="mute">Nenhum prompt neste setor ainda.</p></div>'}
+
+      <h2>Antes de entregar</h2>
+      <div class="card">
+        <ol class="passos">
+          <li>Preencha as <b>[VARIÁVEIS]</b> com os dados reais da área.</li>
+          <li>Rode o <b>roteiro de validação</b> em um caso cuja resposta você já conhece.</li>
+          <li>Confira os <b>cuidados</b>: dado pessoal e credencial não entram em prompt.</li>
+          <li>Registre <b>dono e data</b>. Prompt sem revisão responde sobre a empresa de três meses atrás.</li>
+        </ol>
+      </div>
+      <button class="card cbtn" data-go="#/modulo/pr-2">
+        <div class="row"><div class="tico" style="--gl:#ff5cf088">🧠</div><div class="grow">
+          <div class="tname">Como habilitar as áreas</div>
+          <div class="tmeta">O MÉTODO POR TRÁS DESTES PROMPTS</div></div><span class="mute">→</span></div>
+      </button>`);
+  });
+
+  rota('prompt', ([id])=>{
+    const p = PROMPT.get(id); if (!p) return location.hash = '#/prompts';
+    const s = SETORES.find(x=>x.id===p.setor) || {nome:p.setor, em:'•', cor:'#8ea6c0'};
+    titulo(p.titulo, s.nome);
+    render(`
+      <div class="tmeta" style="color:${s.cor}">${s.em} ${esc(s.nome).toUpperCase()}</div>
+      <h1>${esc(p.titulo)}</h1>
+
+      <div class="card hi">
+        <div class="pblk">PROBLEMA QUE RESOLVE</div>
+        <p>${esc(p.problema)}</p>
+        <div class="pblk" style="margin-top:14px">QUEM USA</div>
+        <p class="mute">${esc(p.quemUsa)}</p>
+      </div>
+
+      <h2>O prompt</h2>
+      <div class="card">
+        <pre class="pcode" id="ptxt"><code>${esc(p.prompt)}</code></pre>
+        <button class="btn p" id="pcopy" style="margin-top:12px;width:100%">⧉ Copiar prompt</button>
+        <div class="mono mute" style="font-size:.68rem;margin-top:9px">
+          Troque tudo que está entre [COLCHETES] antes de usar.
+        </div>
+      </div>
+
+      <h2>Como validar a resposta</h2>
+      <div class="card"><ol class="passos">${p.validar.map(v=>`<li>${md(v)}</li>`).join('')}</ol></div>
+
+      <h2>Cuidados</h2>
+      <div class="card">
+        ${p.cuidados.map(c=>`<div class="cx atencao">${md(c)}</div>`).join('')}
+      </div>
+
+      ${p.variacoes && p.variacoes.length ? `<h2>Variações</h2>
+      <div class="card"><ol class="passos">${p.variacoes.map(v=>`<li>${md(v)}</li>`).join('')}</ol></div>` : ''}
+
+      <div class="g2" style="margin-top:18px">
+        <button class="btn" data-go="#/prompts/${p.setor}">↩ ${esc(s.nome)}</button>
+        <button class="btn" data-go="#/prompts">Biblioteca</button>
+      </div>`);
+
+    const btn = view.querySelector('#pcopy');
+    btn.onclick = async () => {
+      const txt = p.prompt;
+      try {
+        await navigator.clipboard.writeText(txt);
+        btn.textContent = '✓ Copiado';
+      } catch {
+        /* clipboard bloqueado (http, permissão): selecionar para copiar à mão */
+        const pre = view.querySelector('#ptxt');
+        const r = document.createRange(); r.selectNodeContents(pre);
+        const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+        btn.textContent = '↑ Selecionado — use Ctrl+C';
+      }
+      setTimeout(()=>{ btn.textContent = '⧉ Copiar prompt'; }, 2600);
+    };
   });
 
   /* ═══════════════ DETALHE DA TRILHA ═══════════════ */
@@ -232,6 +376,12 @@
     titulo(t.nome, 'trilha');
     const p = Engine.progresso(t);
     const porNivel = n => t.questoes.filter(q=>q.nivel===n).length;
+    /* trilhas-pilar ensinam por unidades de estudo e não têm banco de questões:
+       as seções de quiz, caso e treino por módulo não se aplicam a elas. */
+    const temQ = t.questoes.length > 0;
+    const mods = MODULO.daTrilha(t.id);
+    const unidades = mods.flatMap(m => m.unidades);
+    const unFeitas = unidades.filter(u => Store.estudoFeito(u.id)).length;
 
     render(`
       <div class="row" style="margin-bottom:12px">
@@ -244,11 +394,21 @@
       <p class="sub">${md(t.resumo)}</p>
       <div class="bar" style="margin-bottom:18px"><i data-w="${p.pct}"></i></div>
 
-      <div class="kpi">
+      ${temQ ? `<div class="kpi">
         <div><b data-count="${p.dominadas}" data-suf="/${p.total}"></b><small>exercícios</small></div>
         <div><b data-count="${p.aulasLidas}" data-suf="/${p.totalAulas}"></b><small>aulas</small></div>
         <div><b data-count="${p.labsFeitos}" data-suf="/${p.totalLabs}"></b><small>labs</small></div>
-      </div>
+      </div>` : `<div class="kpi">
+        <div><b data-count="${unFeitas}" data-suf="/${unidades.length}"></b><small>unidades</small></div>
+        <div><b data-count="${mods.length}" data-suf=""></b><small>módulos</small></div>
+        <div><b data-count="${t.id==='prompts'?PROMPT.total():p.pct}" data-suf="${t.id==='prompts'?'':'%'}"></b><small>${t.id==='prompts'?'prompts':'completo'}</small></div>
+      </div>`}
+
+      ${t.id === 'prompts' ? `<button class="card cbtn hi" data-go="#/prompts">
+        <div class="row"><div class="tico" style="--gl:#ff5cf088">📋</div><div class="grow">
+          <div class="tname">Biblioteca de prompts</div>
+          <div class="tmeta">${PROMPT.total()} PRONTOS · ${SETORES.length} ÁREAS · COM VALIDAÇÃO</div></div><span class="mute">→</span></div>
+      </button>` : ''}
 
       ${GUIA.daTrilha(t.id) ? `<button class="card cbtn" data-go="#/guia/${t.id}">
         <div class="row"><div class="tico" style="--gl:${t.cor}88">📑</div><div class="grow">
@@ -265,25 +425,25 @@
       ${LAB.daTrilha(t.id).length ? `<h2>Laboratórios</h2>
         ${LAB.daTrilha(t.id).map(cardLab).join('')}` : ''}
 
-      <h2>Sessões</h2>
+      ${temQ ? `<h2>Sessões</h2>
       <div class="g2">
         <button class="btn p" data-go="#/quiz/${t.id}/0/8">Adaptativo · 8</button>
         <button class="btn" data-go="#/quiz/${t.id}/0/15">Maratona · 15</button>
       </div>
       <div class="wrap" style="margin-top:10px">
         ${[1,2,3].map(n=>`<button class="chip" data-go="#/quiz/${t.id}/${n}/6">${NIVEIS[n].nome} · ${porNivel(n)}</button>`).join('')}
-      </div>
+      </div>` : ''}
 
-      <h2>Estudos de caso</h2>
+      ${t.casos.length ? `<h2>Estudos de caso</h2>
       ${t.casos.map(c=>`
         <button class="card cbtn" data-go="#/caso/${t.id}/${c.id}">
           <div class="row between" style="margin-bottom:8px">${tagNivel(c.nivel)}
             <span class="tmeta">${Store.casoFeito(c.id)?'✓ CONCLUÍDO':c.etapas.length+' DECISÕES'}</span></div>
           <div class="tname">${esc(c.titulo)}</div>
           <div class="tmeta" style="margin-top:3px">${esc(c.empresa)}</div>
-        </button>`).join('') || '<p class="mute">Sem casos nesta trilha.</p>'}
+        </button>`).join('')}` : ''}
 
-      <h2>Módulos</h2>
+      ${temQ ? `<h2>Módulos</h2>
       <div class="card">
         ${t.modulos.map(m=>{
           const pm = Engine.progressoModulo(t, m.id);
@@ -300,7 +460,19 @@
             <button class="chip" data-go="#/quiz/${t.id}/0/6/${m.id}">treinar</button>
           </div>`;
         }).join('')}
-      </div>
+      </div>`
+      /* sem banco de questões, os eixos declarados valem como escopo, não
+         como progresso — o avanço já aparece nos módulos de estudo acima. */
+      : `<h2>O que este pilar cobre</h2>
+      <div class="card">
+        ${t.modulos.map(m=>`<div class="li">
+          <div class="dt o"></div>
+          <div class="grow">
+            <h3>${esc(m.nome)}</h3>
+            <div class="mute">${md(m.desc)}</div>
+          </div>
+        </div>`).join('')}
+      </div>`}
     `);
   });
 

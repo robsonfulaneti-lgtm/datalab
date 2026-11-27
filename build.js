@@ -34,6 +34,12 @@ const JS = [
   'js/content/essenciais-python.js',
   'js/content/essenciais-excel.js',
   'js/content/essenciais-powerbi.js',
+  'js/content/pilar-arquitetura.js',
+  'js/content/pilar-cloud.js',
+  'js/content/pilar-banco.js',
+  'js/content/pilar-python.js',
+  'js/content/pilar-prompts.js',
+  'js/content/prompts-areas.js',
   'js/fx.js',
   'js/charts.js',
   'js/store.js',
@@ -78,7 +84,7 @@ fs.writeFileSync(path.join(SAIDA, 'manifest.webmanifest'),
   JSON.stringify(man, null, 2), 'utf8');
 
 /* ---------- service worker com a lista plana ---------- */
-const versao = 'datalab-flat-v4';
+const versao = 'datalab-flat-v5';
 const sw = `/* DataLab OS · Service Worker (build plano) */
 const CACHE = '${versao}';
 const ASSETS = [

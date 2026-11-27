@@ -1,5 +1,5 @@
 /* DataLab · Service Worker — app shell offline */
-const CACHE = 'datalab-v6';
+const CACHE = 'datalab-v7';
 const ASSETS = [
   './',
   './index.html',
@@ -33,6 +33,12 @@ const ASSETS = [
   './js/content/essenciais-python.js',
   './js/content/essenciais-excel.js',
   './js/content/essenciais-powerbi.js',
+  './js/content/pilar-arquitetura.js',
+  './js/content/pilar-cloud.js',
+  './js/content/pilar-banco.js',
+  './js/content/pilar-python.js',
+  './js/content/pilar-prompts.js',
+  './js/content/prompts-areas.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-512.png'

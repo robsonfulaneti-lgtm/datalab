@@ -595,3 +595,30 @@ pre{font-family:var(--mono);background:#040713;border:1px solid var(--line);
   border-bottom:1px solid var(--line);cursor:pointer;font-size:.89rem}
 .autoav:last-of-type{border-bottom:0}
 .autoav input{width:20px;height:20px;flex:none;margin-top:1px;accent-color:var(--cy);cursor:pointer}
+
+/* ── pilares · biblioteca de prompts ──────────────────── */
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}
+.chip[style*="--cc"].on{
+  background:color-mix(in srgb, var(--cc) 14%, transparent);
+  border-color:color-mix(in srgb, var(--cc) 55%, transparent);
+  color:var(--cc);
+  box-shadow:0 0 18px color-mix(in srgb, var(--cc) 22%, transparent)}
+
+.pilar{position:relative;overflow:hidden;border-color:color-mix(in srgb, var(--pc) 24%, var(--line))}
+.pilar::before{
+  content:'';position:absolute;left:0;top:0;bottom:0;width:3px;
+  background:linear-gradient(180deg, var(--pc), transparent);opacity:.85}
+.pilar .bar > i{background:linear-gradient(90deg, color-mix(in srgb, var(--pc) 70%, transparent), var(--pc))}
+.pnum{
+  font-size:.74rem;font-weight:700;letter-spacing:.5px;color:var(--pc);
+  opacity:.72;min-width:22px;text-align:center;align-self:flex-start;padding-top:3px}
+.pres{font-size:.82rem;line-height:1.5;margin-top:11px}
+
+.pblk{
+  font-family:var(--mono);font-size:.63rem;letter-spacing:1.6px;
+  color:var(--mute);margin-bottom:5px}
+.pcode{
+  max-height:46vh;overflow:auto;font-size:.76rem;line-height:1.5;
+  -webkit-overflow-scrolling:touch}
+.pcode code{white-space:pre-wrap;word-break:break-word}
+@media(min-width:720px){ .pcode{max-height:58vh;font-size:.8rem} }

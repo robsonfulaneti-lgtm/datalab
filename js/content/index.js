@@ -208,3 +208,37 @@ window.LEITURA = {
   linguagens(){ return [...new Set(window.LEITURAS.map(l => l.ling))]; },
   total(){ return window.LEITURAS.length; }
 };
+
+/* ═══════════════════════════════════════════════════════════
+   BIBLIOTECA DE PROMPTS POR ÁREA
+   Prompts prontos para entregar às áreas de negócio usarem.
+   Não é exercício: é material que sai da sua mão para a mesa
+   do comercial, do financeiro, do RH.
+   {
+     id, setor, titulo, problema, quemUsa,
+     prompt   — texto completo, com [VARIÁVEIS] para preencher
+     validar  — como conferir o que a IA devolveu
+     cuidados — o que não pode entrar nesse prompt
+     variacoes— adaptações úteis
+   }
+   ═══════════════════════════════════════════════════════════ */
+window.PROMPTS = [];
+window.SETORES = [
+  {id:'comercial',  nome:'Comercial',   em:'📈', cor:'#00e5ff'},
+  {id:'financeiro', nome:'Financeiro',  em:'💰', cor:'#00ffa3'},
+  {id:'rh',         nome:'RH',          em:'👥', cor:'#8b5cf6'},
+  {id:'operacao',   nome:'Operação',    em:'⚙️', cor:'#ffc857'},
+  {id:'diretoria',  nome:'Diretoria',   em:'🎯', cor:'#ff5cf0'},
+  {id:'ti',         nome:'TI e Dados',  em:'🛠️', cor:'#ff5470'}
+];
+window.PROMPT = {
+  add(p){ window.PROMPTS.push(p); },
+  get(id){ return window.PROMPTS.find(p => p.id === id); },
+  doSetor(s){ return window.PROMPTS.filter(p => p.setor === s); },
+  total(){ return window.PROMPTS.length; }
+};
+
+/* Marca quais trilhas são os pilares atuais do estudo.
+   O resto continua no repositório, fora da navegação principal. */
+window.PILARES = ['arquitetura','cloud','banco','python','prompts'];
+window.ehPilar = id => window.PILARES.includes(id);
